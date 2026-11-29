@@ -33,7 +33,7 @@ class UploadProblemDetailView(APIView):
 
         problem = get_object_or_404(Problem, id = problem_id, created_by = request.user)
 
-        if problem.status == 'accepted' or problem.status == 'rejected':
+        if problem.status != 'pending':
             return Response({"message": 'Cannot make changes to the accepted/rejected problems'}, status=status.HTTP_400_BAD_REQUEST)
         
         serializer = ProblemFilesUploadSerializer(data=request.data)
