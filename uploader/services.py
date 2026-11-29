@@ -54,6 +54,9 @@ def accept_update(update_id):
     problem_file.save(update_fields=['content'])
     update.status = 'accepted'
     update.save(update_fields=['status'])
+    UpdateProblem.objects.filter(problem_file_id=problem_file.id, status='pending').exclude(id=update.id).update(
+        status='rejected'
+    )
     Problem.objects.filter(id=update.problem_id).update(version=F('version') + 1)
 
 def reject_update(update_id):

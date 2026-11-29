@@ -32,6 +32,22 @@ class ApplyUpdateTests(UploaderTestCase):
         self.assertEqual(self.update.status, 'accepted')
         self.assertEqual(self.problem.version, 2)
 
+    def test_accept_rejects_other_pending_updates_to_the_same_file(self):
+        other_file = ProblemFile.objects.create(problem=self.problem, directory='app/views.py', content='y = 1')
+        competing = UpdateProblem.objects.create(
+            title='Bump x again', problem=self.problem, problem_file=self.problem_file, new_content='x = 3'
+        )
+        unrelated = UpdateProblem.objects.create(
+            title='Bump y', problem=self.problem, problem_file=other_file, new_content='y = 2'
+        )
+
+        accept_update(self.update.id)
+
+        competing.refresh_from_db()
+        unrelated.refresh_from_db()
+        self.assertEqual(competing.status, 'rejected')
+        self.assertEqual(unrelated.status, 'pending')
+
     def test_accepting_twice_applies_once(self):
         accept_update(self.update.id)
         self.problem_file.content = 'changed later'

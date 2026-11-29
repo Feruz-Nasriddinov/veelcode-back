@@ -18,6 +18,7 @@ def evaluate_tasks(self, submission_id, files):
         raise self.retry(exc=exc)
 
     try:
+        submission.problem_version = submission.problem.version
         result = evaluate(files, submission.problem_id)
         if result.get('status') == 'timeout':
             submission.status, submission.error_message = 'failed', 'Evaluation timed out'
@@ -48,7 +49,7 @@ def evaluate_tasks(self, submission_id, files):
         logger.exception(f"Unhandled evaluation error for submission {submission_id}")
         submission.status, submission.error_message = 'failed', 'Internal error occurred'
 
-    submission.save(update_fields=['status', 'score', 'error_message'])
+    submission.save(update_fields=['status', 'score', 'error_message', 'problem_version'])
 
 @shared_task
 def cleanup_evaluator_leftovers():

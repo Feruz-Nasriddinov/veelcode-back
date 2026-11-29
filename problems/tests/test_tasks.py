@@ -24,6 +24,19 @@ class EvaluationTaskTests(ProblemsTestCase):
         self.assertEqual(submission.status, 'done')
         self.assertEqual(submission.score, 90)
 
+    def test_submission_records_the_problem_version_it_was_graded_on(self):
+        from problems.tasks import evaluate_tasks
+
+        submission = self.make_submission()
+        submission.problem.version = 2
+        submission.problem.save(update_fields=['version'])
+
+        with patch('problems.tasks.evaluate', return_value={'percentage': 50.0}):
+            evaluate_tasks(submission.id, {})
+
+        submission.refresh_from_db()
+        self.assertEqual(submission.problem_version, 2)
+
     def test_a_container_timeout_is_reported_to_the_user(self):
         from problems.tasks import evaluate_tasks
 
