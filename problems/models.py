@@ -55,6 +55,7 @@ class Problem(models.Model):
     framework = models.CharField(choices=FRAMEWORK_CHOICES, max_length=50)
     submission_count = models.PositiveIntegerField(default=0)
     source = models.CharField(max_length=255, blank=True, null=True)#mostly open source github repos
+    version = models.PositiveIntegerField(default=1)
 
     def __str__(self):
         return f"{self.title}-{self.difficulty}"
