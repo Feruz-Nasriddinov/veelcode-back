@@ -17,16 +17,17 @@ Platform where users get a real, broken or incomplete codebase and must fix a bu
 ## Stack
 
 - Backend: Python, Django, Django REST Framework
-- Database: <FILL IN>
-- Frontend: <FILL IN>
-- Infra / deploy: <FILL IN>
+- Database: PostgreSQL via `DATABASE_URL`; SQLite when unset
+- Frontend: separate repo, not in this one
+- Infra / deploy: gunicorn + WhiteNoise, Celery worker + beat on Redis, Docker for grading. `build.sh` installs, runs collectstatic and migrates. CI: GitHub Actions (`.github/workflows/django.yml`)
 
 ## Commands
 
-<!-- Fill in the real ones. Claude can't guess these. -->
-- Run server: `<FILL IN>`
-- Run tests: `<FILL IN>`  (single test: `<FILL IN>`)
-- Lint / format: `<FILL IN>`
+- Run server: `python manage.py runserver`
+- Run tests: `python manage.py test`  (single test: `python manage.py test problems.tests.test_views.<Class>.<method>`)
+- Live Docker tests: `RUN_DOCKER_TESTS=1 python manage.py test problems.tests.test_live_docker`
+- Lint / format: none configured
+- Celery: `celery -A config worker -l info` and `celery -A config beat -l info`
 - Migrations: `python manage.py makemigrations && python manage.py migrate`
 
 ## How to work

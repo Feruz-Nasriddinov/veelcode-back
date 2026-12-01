@@ -27,10 +27,10 @@ This repository is the **Django REST API backend**. It handles cookie-based JWT 
 ## Project Structure
 
 ```
-corporate-prep/
-├── config/                  # Settings, root URLs, Celery app, WSGI/ASGI
-├── authentication/          # Signup, login, refresh, logout, CSRF; cookie JWT auth class
-├── users/                   # Custom User, Submission, UserLocation; profile + activity
+veelcode-back/
+├── config/                  # Settings, root URLs, Celery app, WSGI/ASGI, request size middleware
+├── authentication/          # Signup, login, OAuth, refresh, logout, CSRF; cookie JWT auth class
+├── users/                   # Custom User, Submission, UserLocation, SocialAccount; profile + activity
 ├── problems/                # Problems, comments, likes, submitting, grading
 │   ├── services/evaluators/ # One evaluator per field (backend / frontend / devops)
 │   └── management/commands/seed.py
@@ -48,6 +48,10 @@ corporate-prep/
 
 Every endpoint needs a logged-in user unless marked **public**. Rate limits come from `throttle_scope` on each view (see [Throttling](#throttling)).
 
+List endpoints are paginated with `?page=N`, 20 items per page. Request bodies over 8 MB are rejected with `413`.
+
+The OpenAPI schema is at `GET /api/schema` and Swagger UI at `GET /api/docs`. Both are for admin (staff) users only.
+
 ### Auth — `/api/auth/`
 
 | Method | Endpoint | Description |
@@ -55,10 +59,11 @@ Every endpoint needs a logged-in user unless marked **public**. Rate limits come
 | `GET` | `/api/auth/csrf/` | **Public.** Sets the `csrftoken` cookie. Call this first. |
 | `POST` | `/api/auth/signup/` | **Public.** `username`, `email`, `password`, `password_confirmation`, optional `timezone` (default `UTC`). Sets auth cookies. |
 | `POST` | `/api/auth/login/` | **Public.** `identifier` (username or email) + `password`. Sets auth cookies. |
-| `POST` | `/api/auth/google/` | **Public.** `code` from Google's redirect. Creates or links an account and sets auth cookies. |
-| `POST` | `/api/auth/github/` | **Public.** `code` from GitHub's redirect. Creates or links an account and sets auth cookies. |
-| `POST` | `/api/auth/refresh/` | **Public.** Uses the refresh cookie to issue new tokens; the old refresh token is blacklisted. |
-| `POST` | `/api/auth/logout/` | **Public.** Blacklists the refresh token and clears both cookies. |
+| `GET` | `/api/auth/oauth-state/` | **Public.** Returns `{"state": "..."}` and sets an `oauth_state` cookie (10 minutes). Pass `state` to the provider's authorize URL. |
+| `POST` | `/api/auth/google/` | **Public.** `code` and `state` from Google's redirect. `state` must match the `oauth_state` cookie. Creates or links an account and sets auth cookies. |
+| `POST` | `/api/auth/github/` | **Public.** `code` and `state` from GitHub's redirect. `state` must match the `oauth_state` cookie. Creates or links an account and sets auth cookies. |
+| `POST` | `/api/auth/refresh/` | **Public.** Uses the refresh cookie to issue new tokens; the old refresh token is blacklisted. Reusing an already-blacklisted refresh token revokes all of that user's refresh tokens. |
+| `POST` | `/api/auth/logout/` | **Public.** Blacklists the refresh token, revokes the current access token, and clears both cookies. |
 | `GET` | `/api/auth/me/` | Current user (`id`, `username`, `email`). |
 
 ### Problems and submissions — `/api/problems/`
@@ -67,11 +72,11 @@ Every endpoint needs a logged-in user unless marked **public**. Rate limits come
 |--------|----------|-------------|
 | `GET` | `/api/problems/` | Accepted problems, most-submitted first. Paginated (20 per page). |
 | `GET` | `/api/problems/<problem_id>/` | Problem with its visible files and `comment_count`. Hidden test files are never returned. |
-| `POST` | `/api/problems/<problem_id>/submit/` | Body is a JSON object mapping file paths to file contents. Returns `202` with `submission_id`. Returns `503` if the queue is down. |
-| `GET` | `/api/problems/<submission_id>/score/` | Status and score of one of your submissions. Note: takes a **submission** id, not a problem id. |
-| `GET` | `/api/problems/history/` | All your submissions, newest first. |
+| `POST` | `/api/problems/<problem_id>/submit/` | Body is a JSON object mapping file paths to file contents. Returns `202` with `submission_id`. Returns `400` if the problem isn't accepted, `429` if too many submissions are pending, `503` if the queue is down. |
+| `GET` | `/api/problems/<submission_id>/score/` | Status, score and `problem_version` of one of your submissions. Note: takes a **submission** id, not a problem id. |
+| `GET` | `/api/problems/history/` | Your submissions, newest first. Paginated. |
 
-Submission limits (`config/settings.py`): at most 200 files, paths up to 255 characters, 1 MB total. Paths must be relative, use `/`, and can't contain `..` or `:`.
+Submission limits (`config/settings.py`): at most 200 files, paths up to 255 characters, 1 MB total. Paths must be relative, use `/`, and can't contain `..` or `:`. A file and a folder can't share a path. At most 2 pending submissions per user and 20 overall are allowed, counting submissions from the last 10 minutes.
 
 ### Comments and likes
 
@@ -88,7 +93,7 @@ Submission limits (`config/settings.py`): at most 200 files, paths up to 255 cha
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score. |
+| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score. Paginated. |
 | `GET` | `/api/users/profile/activity/?year=YYYY` | Submissions per day for a year, counted in your timezone. `year` runs from 2026 to the current year. |
 
 ### Problem authoring — `/api/uploader/`
@@ -97,13 +102,18 @@ Submission limits (`config/settings.py`): at most 200 files, paths up to 255 cha
 |--------|----------|-------------|
 | `POST` | `/api/uploader/problem/` | Create a problem (`title`, `description`, `difficulty`, `field`, `language`, `framework`, `source`). It starts as `pending`. |
 | `POST` | `/api/uploader/problem/<problem_id>/content/` | Add files to your own pending problem in one request: `{"<path>": {"content": "...", "is_hidden": false}}`. All or nothing. Returns `[{id, directory, is_hidden}]`. |
-| `POST` | `/api/uploader/content/<problem_file_id>/update/` | Propose new content for a file in your problem. Saved as an `UpdateProblem` record; the file itself isn't changed. |
+| `POST` | `/api/uploader/content/<problem_file_id>/update/` | Propose new content for a file in your problem (`title`, `new_content`). Saved as a pending `UpdateProblem`; the file itself isn't changed until an admin accepts it. |
+| `GET` | `/api/uploader/history/` | Update proposals on your problems, newest first, with their `status`. Paginated. |
 
 `source` is optional and says where the codebase came from: either the URL of the public GitHub repo it was taken from, or, if the repo is private, a short description of that repo.
 
 A path can be stored once per problem, and a file can't share its path with a folder (`a.py` and `a.py/b.py`). Uploading a path that's already stored is rejected; change it through the update endpoint.
 
-Problems are accepted or rejected by changing `status` in the Django admin (`/admin/`). Set `time_required` there too: the upload API doesn't accept it and the default is `0`.
+Upload limits: 200 files per problem, 256K characters per file, 1M characters per problem.
+
+Problems are accepted or rejected by changing `status` in the Django admin (path set by `ADMIN_URL_PATH`, default `/admin/`). Set `time_required` there too: the upload API doesn't accept it and the default is `0`. Admin login allows 5 attempts per minute per IP.
+
+Update proposals are reviewed in the admin with the **Accept selected updates** / **Reject selected updates** actions. Accepting one writes `new_content` to the file, increases the problem's `version` by 1, and rejects every other pending update for the same file. It fails if the problem would go over the 1M-character limit. Each submission records the `problem_version` it was graded against.
 
 ---
 
@@ -129,13 +139,14 @@ Problems are accepted or rejected by changing `status` in the Django admin (`/ad
    - Any other field/framework pair fails with "Unsupported problem type".
 3. Only hidden files (`ProblemFile.is_hidden=True`) ending in `.py` are run as tests. `conftest.py` is copied but not passed to pytest. The user's own tests never count.
 4. The grader writes a JUnit XML report. Score = passed / total × 100, rounded. Failures, errors and skips all count as not passed.
-5. The `Submission` becomes `done` with a score, or `failed` with an `error_message` (timeout, out of memory, app did not start, no hidden tests, internal error).
+5. The `Submission` becomes `done` with a score, or `failed` with an `error_message` (timeout, out of memory, app did not start, no hidden tests, internal error). It also stores the problem's current `version` as `problem_version`.
 
 ### Isolation and limits
 
 - Hidden tests never run in the same container or process as user code.
 - Backend and frontend: runner and grader share a private Docker network created for that run with `internal=True` (no internet access). DevOps graders run with no network.
-- Default limits per container: 512 MB memory, 128 processes. Frontend containers get 1 GB / 256; the DevOps grader gets 256 MB.
+- Default limits per container: 512 MB memory (no swap), 128 processes, 1 CPU. Frontend runner gets 2 GB / 256 / 2 CPUs, frontend grader 1 GB / 256 / 2 CPUs; the DevOps grader gets 256 MB.
+- Every container runs as a non-root user with all Linux capabilities dropped and `no-new-privileges`. Root filesystems are read-only (except the frontend runner, which needs to build), with an in-memory `/tmp` (64 MB). The Django runner copies the submission into an in-memory `/app` (128 MB); the submission itself is mounted read-only.
 - Time: the containers get `time_required + 5` seconds. The Celery task has a soft limit of `time_required + 10` and a hard limit of `+ 20`.
 - Docker errors (daemon down, etc.) retry up to 5 times, then the submission fails with "Infra error after retries".
 - Every container and network is removed after the run. Each one is also labeled with an expiry time, and Celery beat runs `cleanup_evaluator_leftovers` every 5 minutes to remove any left behind.
@@ -167,7 +178,7 @@ python manage.py runserver
 ```bash
 redis-server                          # if Redis isn't already running
 celery -A config worker -l info       # runs grading tasks
-celery -A config beat -l info         # removes leftover evaluator containers every 5 min
+celery -A config beat -l info         # removes leftover evaluator containers every 5 min, flushes expired JWTs daily
 ```
 
 To skip Redis and the worker during local work, set `CELERY_TASK_ALWAYS_EAGER=True`. Tasks then run inside the request.
@@ -223,7 +234,7 @@ See `.env.example`. Origins must include the scheme (`https://...`), or Django r
 | `DEBUG` | `False` | Set `True` for local dev. Also turns off the HTTP-to-HTTPS redirect and `Secure` cookies; with `False`, all HTTP requests are redirected. |
 | `ALLOWED_HOSTS` | empty | Comma-separated. Required when `DEBUG=False`. |
 | `DATABASE_URL` | `sqlite:///db.sqlite3` | e.g. a Postgres URL in production. |
-| `REDIS_URL` | `redis://localhost:6379/0` | Celery broker. |
+| `REDIS_URL` | `redis://localhost:6379/0`, only when `DEBUG=True` or testing | **Required when `DEBUG=False`**. Celery broker and cache (throttling, revoked access tokens). |
 | `CELERY_BROKER_URL` | `REDIS_URL` | Overrides the broker. |
 | `CELERY_RESULT_BACKEND` | none | Optional. |
 | `CELERY_TASK_ALWAYS_EAGER` | `False` | Run tasks inside the request instead of a worker. |
@@ -233,6 +244,8 @@ See `.env.example`. Origins must include the scheme (`https://...`), or Django r
 | `SECURE_HSTS_INCLUDE_SUBDOMAINS` | on if `DEBUG` is off | Applies HSTS to subdomains too. |
 | `SECURE_HSTS_PRELOAD` | `False` | Only for an owned domain you will submit to the browser preload list. Hard to undo. |
 | `AUTH_COOKIE_DOMAIN` | none | Only for sharing cookies across subdomains. |
+| `NUM_PROXIES` | `1` | Number of reverse proxies in front of the app. Used to find the real client IP for rate limits. |
+| `ADMIN_URL_PATH` | `admin/` | Path of the Django admin. Change it in production. |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | empty | Google sign-in. Scopes `openid email`. Unset means `/api/auth/google/` answers `400`. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` | empty | GitHub sign-in. Scopes `read:user user:email`. Unset means `/api/auth/github/` answers `400`. |
 | `EMAIL_BACKEND` | console if `DEBUG`, else SMTP | |
@@ -260,10 +273,12 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 | `upload-problem` | 3/min | Creating problems |
 | `upload-files` | 10/min | Adding files to a problem |
 | `update-problem` | 10/min | Proposing file updates |
+| `updates-history` | 20/min | Update proposal history |
 | `auth-signup` | 10/hour | Signup |
 | `auth-login` | 10/min | Login |
 | `auth-refresh` | 20/min | Refresh |
 | `auth-social` | 10/min | Google and GitHub sign-in |
+| `auth-state` | 20/min | OAuth state |
 
 `send-score` is defined but no view uses it.
 
@@ -275,13 +290,15 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 **`users.UserLocation`** — one per user. `timezone` (default `UTC`), set at signup, used by the activity endpoint.
 
-**`users.Submission`** — `id` (UUID), `user`, `problem`, `score` (0–100), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
+**`users.SocialAccount`** — `user`, `provider` (`google` / `github`), `provider_user_id`, `created_at`. One row per provider account.
 
-**`problems.Problem`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `created_by` (`PROTECT`: a user who created problems can't be deleted), `created_at`.
+**`users.Submission`** — `id` (UUID), `user`, `problem`, `score` (0–100), `problem_version` (the problem version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
+
+**`problems.Problem`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `created_by` (`PROTECT`: a user who created problems can't be deleted), `created_at`.
 
 **`problems.ProblemFile`** — `id` (UUID), `problem`, `directory` (file path), `content`, `is_hidden` (hidden test files, never sent to users).
 
-**`problems.UpdateProblem`** — a proposed change: `problem`, `problem_file`, `new_content`.
+**`problems.UpdateProblem`** — a proposed change: `id` (UUID), `title`, `problem`, `problem_file`, `new_content`, `status` (pending/accepted/rejected), `created_at`.
 
 **`problems.Comment`** — `user` (kept as `null` if the user is deleted), `problem`, `text`, `like_count`, `created_at`.
 
