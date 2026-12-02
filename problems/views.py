@@ -114,10 +114,10 @@ class SubmitView(APIView):
         return Response({'submission_id': submission.id, 'status': 'pending'}, status=status.HTTP_202_ACCEPTED)
 
 class SubmissionDetailView(RetrieveAPIView):
+    serializer_class = SubmissionSerializer
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'submit-details'
-    serializer_class = SubmissionSerializer
     lookup_field = 'id'
     lookup_url_kwarg = 'submission_id'
 
@@ -127,9 +127,9 @@ class SubmissionDetailView(RetrieveAPIView):
 class SubmissionHistoryView(ListAPIView):
     serializer_class = SubmissionSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = HistoryPagination
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'history'
+    pagination_class = HistoryPagination
 
     def get_queryset(self):
         return Submission.objects.filter(user = self.request.user).select_related('problem').order_by('-created_at', '-id')
