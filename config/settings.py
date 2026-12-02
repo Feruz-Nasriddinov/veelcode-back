@@ -169,6 +169,7 @@ SUBMISSION_PENDING_WINDOW_SECONDS = 600
 PROBLEM_MAX_FILES = 200
 PROBLEM_FILE_MAX_CHARS = 256 * 1024
 PROBLEM_MAX_TOTAL_CHARS = 1024 * 1024
+REJECTED_PROBLEM_COMMENTS_KEEP_DAYS = 30
 
 REQUEST_MAX_BYTES = 8 * 1024 * 1024
 
@@ -206,6 +207,10 @@ CELERY_BEAT_SCHEDULE = {
     'flush-expired-tokens': {
         'task': 'authentication.tasks.flush_expired_tokens',
         'schedule': 86400,
+    },
+    'delete-rejected-problem-comments': {
+        'task': 'problems.tasks.delete_rejected_problem_comments',
+        'schedule': 86400,#once a day
     },
 }
 

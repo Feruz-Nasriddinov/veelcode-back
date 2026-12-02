@@ -1,6 +1,12 @@
 import uuid
+from datetime import timedelta
 
-from problems.models import Comment, Like
+from django.conf import settings
+from django.test import override_settings
+from django.utils import timezone
+
+from problems.models import Comment, Like, Problem
+from problems.services.comments import delete_rejected_problem_comments
 from problems.views import (
     CommentDeleteView,
     CommentPatchView,
@@ -64,10 +70,9 @@ class CommentRoutingTests(CommentViewTestCase):
 
                 self.assertEqual(response.status_code, 404)
 
-    def test_comments_on_a_problem_that_is_not_accepted_cannot_be_touched(self):
+    def test_comments_on_a_problem_that_is_not_accepted_cannot_be_edited_or_liked(self):
         routes = [
             (CommentPatchView, 'patch', {'text': 'edited'}),
-            (CommentDeleteView, 'delete', None),
             (LikeView, 'post', None),
             (UnlikeView, 'delete', None),
         ]
@@ -85,6 +90,28 @@ class CommentRoutingTests(CommentViewTestCase):
                     self.assertEqual(comment.text, 'Nice problem')
                     self.assertEqual(comment.like_count, 1)
                     self.assertEqual(comment.likes.count(), 1)
+
+    def test_authors_can_delete_their_comments_on_a_problem_that_is_not_accepted(self):
+        for status in ('pending', 'rejected'):
+            with self.subTest(status=status):
+                comment = Comment.objects.create(
+                    user=self.user, problem=self.make_problem(status=status), text='Nice problem'
+                )
+
+                response = self.call(CommentDeleteView, 'delete', comment_id=comment.id)
+
+                self.assertEqual(response.status_code, 204)
+                self.assertFalse(Comment.objects.filter(id=comment.id).exists())
+
+    def test_others_cannot_delete_comments_on_a_problem_that_is_not_accepted(self):
+        comment = Comment.objects.create(
+            user=self.other, problem=self.make_problem(status='rejected'), text='Nice problem'
+        )
+
+        response = self.call(CommentDeleteView, 'delete', comment_id=comment.id)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Comment.objects.filter(id=comment.id).exists())
 
 
 class CommentCreateViewTests(CommentViewTestCase):
@@ -507,3 +534,39 @@ class CommentListViewTests(CommentViewTestCase):
         response = self.list(problem_id=pending.id)
 
         self.assertEqual(response.status_code, 404)
+
+
+class DeleteRejectedProblemCommentsTests(CommentViewTestCase):
+    def rejected_problem(self, days_ago):
+        problem = self.make_problem(status='rejected')
+        Problem.objects.filter(id=problem.id).update(rejected_at=timezone.now() - timedelta(days=days_ago))
+        return problem
+
+    def comment_on(self, problem):
+        comment = Comment.objects.create(user=self.user, problem=problem, text='hi')
+        Like.objects.create(user=self.other, comment=comment)
+        return comment
+
+    def test_only_comments_of_problems_rejected_long_enough_ago_are_deleted(self):
+        old = self.comment_on(self.rejected_problem(days_ago=31))
+        recent = self.comment_on(self.rejected_problem(days_ago=29))
+        live = self.comment_on(self.problem)
+
+        deleted = delete_rejected_problem_comments()
+
+        self.assertEqual(deleted, 1)
+        self.assertEqual(set(Comment.objects.values_list('id', flat=True)), {recent.id, live.id})
+        self.assertFalse(Like.objects.filter(comment_id=old.id).exists())
+
+    @override_settings(REJECTED_PROBLEM_COMMENTS_KEEP_DAYS=5)
+    def test_the_waiting_period_comes_from_settings(self):
+        self.comment_on(self.rejected_problem(days_ago=6))
+
+        self.assertEqual(delete_rejected_problem_comments(), 1)
+
+    def test_the_task_runs_daily(self):
+        from problems.tasks import delete_rejected_problem_comments as task
+
+        schedule = {entry['task']: entry['schedule'] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
+
+        self.assertEqual(schedule[task.name], 86400)

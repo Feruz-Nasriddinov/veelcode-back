@@ -6,6 +6,7 @@ from users.models import Submission
 
 from .services.evaluators import ContainerInfraError
 from .services.evaluators.cleanup import remove_expired
+from .services import comments
 import logging
 
 logger = logging.getLogger(__name__) 
@@ -54,3 +55,7 @@ def evaluate_tasks(self, submission_id, files):
 @shared_task
 def cleanup_evaluator_leftovers():
     return remove_expired()
+
+@shared_task
+def delete_rejected_problem_comments():
+    return comments.delete_rejected_problem_comments()

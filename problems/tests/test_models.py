@@ -55,3 +55,31 @@ class ProblemModelTests(ProblemsTestCase):
 
         problem.delete()
         self.assertEqual(ProblemFile.objects.count(), 0)
+
+    def test_rejecting_a_problem_records_when(self):
+        problem = self.make_problem()
+
+        problem.status = 'rejected'
+        problem.save(update_fields=['status'])
+
+        problem.refresh_from_db()
+        self.assertIsNotNone(problem.rejected_at)
+
+    def test_saving_a_rejected_problem_again_keeps_the_rejection_time(self):
+        problem = self.make_problem(status='rejected')
+        rejected_at = problem.rejected_at
+
+        problem.title = 'Renamed'
+        problem.save()
+
+        problem.refresh_from_db()
+        self.assertEqual(problem.rejected_at, rejected_at)
+
+    def test_moving_a_problem_out_of_rejected_clears_the_rejection_time(self):
+        problem = self.make_problem(status='rejected')
+
+        problem.status = 'accepted'
+        problem.save(update_fields=['status'])
+
+        problem.refresh_from_db()
+        self.assertIsNone(problem.rejected_at)

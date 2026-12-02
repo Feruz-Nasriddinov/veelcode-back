@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 import uuid
 
 class Problem(models.Model):
@@ -47,15 +48,28 @@ class Problem(models.Model):
     difficulty = models.CharField(choices=DIFFICULTY_CHOICES, max_length=6)
     time_required = models.IntegerField(default=0)
     status = models.CharField(choices=STATUS_CHOICES, max_length=8, default='pending')
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)#this part means, when building the auth, deletion of accounts should be impossible and only the name and the email should be removed
-                                                                  #while this field points to something real
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    #when building the auth, deletion of accounts
+    #should be impossible and only the name and the email should be removed                                                                        
+    #while this field points to something real
     created_at = models.DateTimeField(auto_now_add=True)
     field = models.CharField(choices=FIELD_CHOICES, max_length=8)
     language = models.CharField(choices=LANGUAGE_CHOICES, max_length=10)
     framework = models.CharField(choices=FRAMEWORK_CHOICES, max_length=50)
     submission_count = models.PositiveIntegerField(default=0)
-    source = models.CharField(max_length=255, blank=True, null=True)#mostly open source github repos
+    source = models.CharField(max_length=255, blank=True, null=True)#mostly open source github repos/links
     version = models.PositiveIntegerField(default=1)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if self.status != 'rejected':
+            self.rejected_at = None
+        elif self.rejected_at is None:
+            self.rejected_at = timezone.now()
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'status' in update_fields:
+            kwargs['update_fields'] = {*update_fields, 'rejected_at'}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title}-{self.difficulty}"
