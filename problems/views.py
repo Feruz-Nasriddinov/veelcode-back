@@ -173,7 +173,7 @@ class CommentPatchView(APIView):
 
     def patch(self, request, comment_id):
         comment = get_object_or_404(
-            comments_for_viewer(request.user), id = comment_id, user = request.user
+            comments_for_viewer(request.user), id = comment_id, user = request.user, problem__status = 'accepted'
         )
 
         serializer = WriteAndPatchCommentSerializer(comment, data=request.data, partial=True)
@@ -189,7 +189,7 @@ class CommentDeleteView(APIView):
 
     def delete(self, request, comment_id):
 
-        comment = get_object_or_404(Comment, id = comment_id, user = request.user)
+        comment = get_object_or_404(Comment, id = comment_id, user = request.user, problem__status = 'accepted')
         comment.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -199,7 +199,7 @@ class LikeView(APIView):
     throttle_scope = 'like'
 
     def post(self, request, comment_id):
-        comment = get_object_or_404(Comment, id = comment_id)
+        comment = get_object_or_404(Comment, id = comment_id, problem__status = 'accepted')
 
         with transaction.atomic():
             _ , created = Like.objects.get_or_create(
@@ -220,7 +220,7 @@ class UnlikeView(APIView):
 
     def delete(self, request, comment_id):
 
-        comment = get_object_or_404(Comment, id = comment_id)
+        comment = get_object_or_404(Comment, id = comment_id, problem__status = 'accepted')
 
         with transaction.atomic():
             deleted , _ = Like.objects.filter(
