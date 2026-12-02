@@ -76,12 +76,13 @@ class EvaluationTaskTests(ProblemsTestCase):
         self.assertEqual(submission.status, 'failed')
         self.assertEqual(submission.error_message, 'Problem has no hidden tests')
 
-    def test_new_evaluator_outcomes_fail_the_submission(self):
+    def test_other_evaluator_outcomes_fail_the_submission(self):
         from problems.tasks import evaluate_tasks
 
         cases = {
             'unsupported': 'Unsupported problem type',
             'app_failed': 'App did not start',
+            'failed': 'Internal error happened',
         }
         for status, message in cases.items():
             with self.subTest(status=status):
@@ -143,10 +144,46 @@ class EvaluationTaskTests(ProblemsTestCase):
 
         submission.refresh_from_db()
         self.assertEqual(submission.status, 'failed')
+        self.assertEqual(submission.error_message, 'Internal error occurred')
 
         data = SubmissionSerializer(submission).data
         self.assertNotIn('error_message', data)
         self.assertNotIn('/srv/app/secret.py', str(data))
+
+    def test_a_docker_failure_is_retried(self):
+        from celery.exceptions import Retry
+
+        from problems.services.evaluators import ContainerInfraError
+        from problems.tasks import evaluate_tasks
+
+        submission = self.make_submission()
+
+        with patch('problems.tasks.evaluate', side_effect=ContainerInfraError('daemon gone')), \
+                patch.object(evaluate_tasks, 'retry', side_effect=Retry()) as retry:
+            with self.assertRaises(Retry):
+                evaluate_tasks(submission.id, {})
+
+        retry.assert_called_once()
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, 'pending')
+
+    def test_a_docker_failure_after_the_last_retry_fails_the_submission(self):
+        from problems.services.evaluators import ContainerInfraError
+        from problems.tasks import evaluate_tasks
+
+        submission = self.make_submission()
+        submission.problem.version = 3
+        submission.problem.save(update_fields=['version'])
+
+        evaluate_tasks.push_request(retries=evaluate_tasks.max_retries)
+        self.addCleanup(evaluate_tasks.pop_request)
+        with patch('problems.tasks.evaluate', side_effect=ContainerInfraError('daemon gone')):
+            evaluate_tasks.run(submission.id, {})
+
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, 'failed')
+        self.assertEqual(submission.error_message, 'Infra error after retries')
+        self.assertEqual(submission.problem_version, 3)
 
 
 class EvaluationBudgetTests(ProblemsTestCase):

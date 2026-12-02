@@ -44,6 +44,14 @@ class SubmissionValidationTests(ProblemsTestCase):
     def test_overlong_path_is_rejected(self):
         self.assertRejected({'a' * 300: 'x = 1'})
 
+    def test_colon_in_path_is_rejected(self):
+        self.assertRejected({'C:/app/views.py': 'x = 1'})
+
+    def test_empty_or_blank_path_is_rejected(self):
+        for path in ('', '   '):
+            with self.subTest(path=path):
+                self.assertRejected({path: 'x = 1'})
+
     def assertRawRejected(self, body):
         with patch('problems.views.evaluate_tasks.apply_async') as delay:
             response = self.client.post(

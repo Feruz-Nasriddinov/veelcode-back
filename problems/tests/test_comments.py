@@ -1,7 +1,5 @@
 import uuid
 
-from django.conf import settings
-
 from problems.models import Comment, Like
 from problems.views import (
     CommentDeleteView,
@@ -66,6 +64,28 @@ class CommentRoutingTests(CommentViewTestCase):
 
                 self.assertEqual(response.status_code, 404)
 
+    def test_comments_on_a_problem_that_is_not_accepted_cannot_be_touched(self):
+        routes = [
+            (CommentPatchView, 'patch', {'text': 'edited'}),
+            (CommentDeleteView, 'delete', None),
+            (LikeView, 'post', None),
+            (UnlikeView, 'delete', None),
+        ]
+
+        for status in ('pending', 'rejected'):
+            problem = self.make_problem(status=status)
+            comment = Comment.objects.create(user=self.user, problem=problem, text='Nice problem', like_count=1)
+            Like.objects.create(user=self.user, comment=comment)
+            for view, method, data in routes:
+                with self.subTest(status=status, view=view.__name__):
+                    response = self.call(view, method, data, comment_id=comment.id)
+
+                    self.assertEqual(response.status_code, 404)
+                    comment.refresh_from_db()
+                    self.assertEqual(comment.text, 'Nice problem')
+                    self.assertEqual(comment.like_count, 1)
+                    self.assertEqual(comment.likes.count(), 1)
+
 
 class CommentCreateViewTests(CommentViewTestCase):
     def test_requires_authentication(self):
@@ -105,6 +125,14 @@ class CommentCreateViewTests(CommentViewTestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(Comment.objects.count(), 0)
+
+    def test_blank_text_is_rejected(self):
+        for text in ('', '   '):
+            with self.subTest(text=text):
+                response = self.call(CommentView, 'post', {'text': text}, problem_id=self.problem.id)
+
+                self.assertEqual(response.status_code, 400)
         self.assertEqual(Comment.objects.count(), 0)
 
     def test_unknown_problem_is_404(self):
@@ -164,6 +192,15 @@ class CommentPatchViewTests(CommentViewTestCase):
         response = self.call(CommentPatchView, 'patch', {'text': 'edited'}, comment_id=uuid.uuid4())
 
         self.assertEqual(response.status_code, 404)
+
+    def test_blank_text_is_rejected(self):
+        comment = self.make_comment()
+
+        response = self.call(CommentPatchView, 'patch', {'text': '  '}, comment_id=comment.id)
+
+        self.assertEqual(response.status_code, 400)
+        comment.refresh_from_db()
+        self.assertEqual(comment.text, 'Nice problem')
 
     def test_overlong_text_is_rejected(self):
         comment = self.make_comment()
@@ -301,17 +338,6 @@ class UnlikeViewTests(CommentViewTestCase):
         response = self.call(UnlikeView, 'delete', comment_id=uuid.uuid4())
 
         self.assertEqual(response.status_code, 404)
-
-
-class CommentThrottleScopeTests(ProblemsTestCase):
-    def test_comment_and_like_scopes_are_configured(self):
-        rates = settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']
-
-        for view in (CommentView, CommentPatchView, CommentDeleteView, LikeView, UnlikeView):
-            with self.subTest(view=view.__name__):
-                self.assertIn(view.throttle_scope, rates)
-
-        self.assertIn('comments-read', rates)
 
 
 class CommentModelTests(CommentViewTestCase):

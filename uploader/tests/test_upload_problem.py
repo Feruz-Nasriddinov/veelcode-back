@@ -50,6 +50,24 @@ class UploadProblemViewTests(UploaderTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Problem.objects.count(), 0)
 
+    def test_unknown_field_language_or_framework_is_rejected(self):
+        for field, value in (('field', 'mobile'), ('language', 'cobol'), ('framework', 'rails')):
+            with self.subTest(field=field):
+                response = self.client.post(UPLOAD_URL, self.payload(**{field: value}), format='json')
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+        self.assertEqual(Problem.objects.count(), 0)
+
+    def test_overlong_title_or_description_is_rejected(self):
+        for field, length in (('title', 301), ('description', 501)):
+            with self.subTest(field=field):
+                response = self.client.post(UPLOAD_URL, self.payload(**{field: 'x' * length}), format='json')
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+        self.assertEqual(Problem.objects.count(), 0)
+
     def test_uploader_cannot_self_accept_a_problem(self):
         self.client.post(UPLOAD_URL, self.payload(status='accepted'), format='json')
 

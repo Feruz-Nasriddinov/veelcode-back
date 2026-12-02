@@ -172,6 +172,23 @@ class GoogleLoginSuccessTests(SocialLoginTestCase):
         self.assertNotIn('google-access-token', body)
         self.assertNotIn(self.cookie(response, ACCESS_COOKIE).value, body)
 
+    def test_sends_the_expected_token_exchange_and_profile_requests(self):
+        request = self.mock_provider(self.google_routes())
+
+        self.social_login(GOOGLE_URL, code='the-code')
+
+        token_call, userinfo_call = request.call_args_list
+        self.assertEqual(token_call.args, ('POST', GOOGLE_TOKEN_URL))
+        self.assertEqual(token_call.kwargs['data'], {
+            'code': 'the-code',
+            'client_id': 'google-client-id',
+            'client_secret': 'google-client-secret',
+            'redirect_uri': 'http://localhost:3000/auth/google/callback',
+            'grant_type': 'authorization_code',
+        })
+        self.assertEqual(userinfo_call.args, ('GET', GOOGLE_USERINFO_URL))
+        self.assertEqual(userinfo_call.kwargs['headers'], {'Authorization': 'Bearer google-access-token'})
+
 
 class GoogleLoginFailureTests(SocialLoginTestCase):
     def assertRejected(self, response):
@@ -191,7 +208,20 @@ class GoogleLoginFailureTests(SocialLoginTestCase):
             self.google_routes(**{GOOGLE_TOKEN_URL: {'error': 'invalid_grant'}})
         )
 
-        self.assertRejected(self.social_login(GOOGLE_URL))
+        response = self.social_login(GOOGLE_URL)
+
+        self.assertRejected(response)
+        self.assertCookieCleared(response, 'oauth_state')
+
+    def test_missing_account_id(self):
+        self.mock_provider(self.google_routes(**{
+            GOOGLE_USERINFO_URL: {'email': 'ryota@example.com', 'email_verified': True},
+        }))
+
+        response = self.social_login(GOOGLE_URL)
+
+        self.assertRejected(response)
+        self.assertEqual(response.data['detail'], 'Google did not return an account id.')
 
     def test_rejected_token_exchange(self):
         self.mock_provider(
@@ -341,6 +371,47 @@ class GithubLoginTests(SocialLoginTestCase):
         response = self.social_login(GITHUB_URL)
 
         self.assertEqual(response.data['username'], 'user')
+
+    def test_unsafe_characters_are_stripped_from_the_username(self):
+        self.mock_provider(self.github_routes(**{GITHUB_USER_URL: {'id': 42, 'login': 'ry ota!<b>'}}))
+
+        response = self.social_login(GITHUB_URL)
+
+        self.assertEqual(response.data['username'], 'ryotab')
+        User.objects.get(username='ryotab').full_clean()
+
+    def test_sends_json_accept_header_and_credentials_to_github(self):
+        request = self.mock_provider(self.github_routes())
+
+        self.social_login(GITHUB_URL, code='the-code')
+
+        token_call = request.call_args_list[0]
+        self.assertEqual(token_call.args, ('POST', GITHUB_TOKEN_URL))
+        self.assertEqual(token_call.kwargs['headers'], {'Accept': 'application/json'})
+        self.assertEqual(token_call.kwargs['data'], {
+            'code': 'the-code',
+            'client_id': 'github-client-id',
+            'client_secret': 'github-client-secret',
+            'redirect_uri': 'http://localhost:3000/auth/github/callback',
+        })
+
+    def test_missing_account_id(self):
+        self.mock_provider(self.github_routes(**{GITHUB_USER_URL: {'login': 'ryota'}}))
+
+        response = self.social_login(GITHUB_URL)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], 'GitHub did not return an account id.')
+        self.assertFalse(User.objects.exists())
+
+    def test_unreadable_email_list(self):
+        self.mock_provider(self.github_routes(**{GITHUB_EMAILS_URL: {'message': 'Bad credentials'}}))
+
+        response = self.social_login(GITHUB_URL)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], 'GitHub returned an unreadable email list.')
+        self.assertFalse(User.objects.exists())
 
 
 @override_settings(**OAUTH_SETTINGS)

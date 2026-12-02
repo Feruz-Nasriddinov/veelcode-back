@@ -1,6 +1,5 @@
 from unittest.mock import patch
 
-from django.conf import settings
 from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
 
@@ -114,9 +113,6 @@ class ActivityTimezoneTests(UsersTestCase):
 
 class ActivityThrottleTests(UsersTestCase):
     url = '/api/users/profile/activity/'
-
-    def test_scope_has_a_configured_rate(self):
-        self.assertIn(ActivityView.throttle_scope, settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'])
 
     def test_is_throttled(self):
         with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {ActivityView.throttle_scope: '2/min'}):

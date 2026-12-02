@@ -27,6 +27,15 @@ class MeTests(AuthTestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_valid_cookie_of_a_deactivated_user_is_rejected(self):
+        self.login()
+        self.user.is_active = False
+        self.user.save(update_fields=['is_active'])
+
+        response = self.client.get(ME_URL)
+
+        self.assertEqual(response.status_code, 401)
+
     def test_authorization_header_is_ignored(self):
         token = AccessToken.for_user(self.user)
 

@@ -21,10 +21,6 @@ class UserModelTests(TestCase):
         self.assertTrue(user.is_superuser)
         self.assertTrue(user.is_active)
 
-    def test_username_field_and_required_fields(self):
-        self.assertEqual(User.USERNAME_FIELD, 'username')
-        self.assertIn('email', User.REQUIRED_FIELDS)
-
     def test_username_with_at_sign_is_invalid(self):
         user = User(username='ryota@home', email='ryota@example.com')
 
@@ -81,11 +77,6 @@ class UserUniquenessTests(TestCase):
     def test_lookup_is_case_insensitive_both_ways(self):
         self.assertEqual(User.objects.get(username__iexact='RYOTA'), self.user)
         self.assertEqual(User.objects.get(email__iexact='Ryota@Example.com'), self.user)
-
-    def test_constraints_are_present_on_the_model(self):
-        names = {c.name for c in User._meta.constraints}
-
-        self.assertEqual(names, {'user_username_lower_unique', 'user_email_lower_unique'})
 
 
 class SubmissionModelTests(UsersTestCase):

@@ -80,6 +80,13 @@ class RequestSizeLimitTests(TestCase):
 
         self.assertEqual(response.status_code, 413)
 
+    def test_a_non_numeric_content_length_is_not_a_server_error(self):
+        response = SecureAPIClient().post(
+            LOGIN_URL, '{}', content_type='application/json', CONTENT_LENGTH='lots'
+        )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_normal_body_passes(self):
         response = SecureAPIClient().post(LOGIN_URL, {'identifier': 'a', 'password': 'b'}, format='json')
 

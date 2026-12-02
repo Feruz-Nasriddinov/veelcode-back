@@ -62,6 +62,28 @@ class UpdateUploadedProblemViewTests(UploaderTestCase):
         self.problem_file.refresh_from_db()
         self.assertEqual(self.problem_file.content, 'x = 1')
 
+    def test_files_of_an_accepted_problem_can_get_an_update(self):
+        self.problem.status = 'accepted'
+        self.problem.save(update_fields=['status'])
+
+        response = self.client.post(
+            self.update_url(self.problem_file.id), {'title': 'Bump x', 'new_content': 'x = 2'}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(UpdateProblem.objects.get().status, 'pending')
+
+    def test_content_that_is_not_valid_text_is_rejected(self):
+        response = self.client.post(
+            self.update_url(self.problem_file.id),
+            '{"title": "Bump x", "new_content": "\\ud800"}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('new_content', response.data)
+        self.assertEqual(UpdateProblem.objects.count(), 0)
+
     def test_cannot_update_someone_elses_file(self):
         theirs = self.other_users_file()
 

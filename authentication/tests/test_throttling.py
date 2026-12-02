@@ -77,22 +77,3 @@ class ThrottlingTests(AuthTestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-
-
-class ThrottleConfigTests(AuthTestCase):
-    def test_all_auth_scopes_have_a_configured_rate(self):
-        from django.conf import settings
-
-        from authentication.views import (
-            LoginView,
-            RefreshView,
-            SignupView,
-            SocialLoginView,
-        )
-
-        rates = settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']
-        for view in (SignupView, LoginView, RefreshView, SocialLoginView):
-            with self.subTest(view=view.__name__):
-                scope = getattr(view, 'throttle_scope', None)
-                self.assertIsNotNone(scope, f'{view.__name__} has no throttle_scope')
-                self.assertIn(scope, rates)

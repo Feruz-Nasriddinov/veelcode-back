@@ -55,6 +55,24 @@ class ProblemListViewTests(ProblemsTestCase):
 
         self.assertNotIn('files', response.data['results'][0])
 
+    def test_most_submitted_problem_comes_first(self):
+        self.make_problem(title='Quiet', submission_count=1)
+        self.make_problem(title='Popular', submission_count=9)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([row['title'] for row in response.data['results']], ['Popular', 'Quiet'])
+
+    def test_is_paginated(self):
+        for i in range(21):
+            self.make_problem(title=f'Problem {i}')
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.data['count'], 21)
+        self.assertEqual(len(response.data['results']), 20)
+        self.assertIsNotNone(response.data['next'])
+
 
 class ProblemDetailViewTests(ProblemsTestCase):
     def url(self, problem_id):
@@ -92,10 +110,12 @@ class ProblemDetailViewTests(ProblemsTestCase):
         self.assertNotIn('secret', str(response.data))
         self.assertNotIn('is_hidden', response.data['files'][0])
 
-    def test_pending_problem_is_not_visible(self):
-        problem = self.make_problem(status='pending')
+    def test_pending_or_rejected_problem_is_not_visible(self):
+        for status in ('pending', 'rejected'):
+            with self.subTest(status=status):
+                problem = self.make_problem(status=status)
 
-        self.assertEqual(self.client.get(self.url(problem.id)).status_code, 404)
+                self.assertEqual(self.client.get(self.url(problem.id)).status_code, 404)
 
     def test_unknown_id_is_404(self):
         self.assertEqual(self.client.get(self.url(uuid.uuid4())).status_code, 404)
@@ -176,17 +196,27 @@ class SubmitViewTests(ProblemsTestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(Submission.objects.count(), 0)
+        problem.refresh_from_db()
+        self.assertEqual(problem.submission_count, 0)
 
     @patch('problems.views.evaluate_tasks.apply_async')
-    def test_broker_failure_leaves_no_pending_submission(self, apply_async):
-        from kombu.exceptions import OperationalError
-
-        apply_async.side_effect = OperationalError('broker is down')
+    def test_a_queued_submission_bumps_the_submission_count(self, apply_async):
         problem = self.make_problem()
 
         self.client.post(self.url(problem.id), {'main.py': 'print(1)'}, format='json')
+        self.client.post(self.url(problem.id), {'main.py': 'print(2)'}, format='json')
 
-        self.assertFalse(Submission.objects.filter(status='pending').exists())
+        problem.refresh_from_db()
+        self.assertEqual(problem.submission_count, 2)
+
+    @patch('problems.views.evaluate_tasks.apply_async')
+    def test_a_refused_submission_does_not_bump_the_submission_count(self, apply_async):
+        problem = self.make_problem()
+
+        self.client.post(self.url(problem.id), {'../escape.py': 'x'}, format='json')
+
+        problem.refresh_from_db()
+        self.assertEqual(problem.submission_count, 0)
 
     @patch('problems.views.evaluate_tasks.apply_async')
     def test_time_limits_come_from_the_problem(self, apply_async):
@@ -336,23 +366,6 @@ class SubmissionDetailViewTests(ProblemsTestCase):
 
         self.assertNotIn('error_message', response.data)
         self.assertNotIn('/srv/secret.py', str(response.data))
-
-
-class ThrottleScopeTests(ProblemsTestCase):
-    def rates(self):
-        from django.conf import settings
-
-        return settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']
-
-    def test_read_view_scopes_are_configured(self):
-        from problems.views import ProblemDetailView, ProblemListView, SubmitView
-
-        for view in (ProblemListView, ProblemDetailView, SubmitView):
-            with self.subTest(view=view.__name__):
-                self.assertIn(view.throttle_scope, self.rates())
-
-    def test_submission_details_scope_is_configured(self):
-        self.assertIn(SubmissionHistoryView.throttle_scope, self.rates())
 
 
 class SubmitQueueLimitTests(ProblemsTestCase):

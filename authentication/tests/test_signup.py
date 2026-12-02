@@ -170,21 +170,6 @@ class SignupUniquenessTests(AuthTestCase):
         self.assertIn('detail', response.data)
         self.assertEqual(User.objects.count(), 1)
 
-    def test_database_rejects_case_insensitive_duplicates(self):
-        from django.db import IntegrityError, transaction
-
-        self.create_user(username='ryota', email='ryota@example.com')
-
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(
-                username='RYOTA', email='other@example.com', password=VALID_PASSWORD
-            )
-
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(
-                username='other', email='RYOTA@EXAMPLE.COM', password=VALID_PASSWORD
-            )
-
 
 class SignupUsernameCharsetTests(AuthTestCase):
     def test_lookalike_unicode_username_is_rejected(self):

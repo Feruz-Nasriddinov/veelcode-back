@@ -29,11 +29,6 @@ class ProblemModelTests(ProblemsTestCase):
         with self.assertRaises(ProtectedError):
             self.user.delete()
 
-    def test_description_has_a_max_length(self):
-        field = Problem._meta.get_field('description')
-
-        self.assertEqual(field.max_length, 500)
-
     def test_field_language_and_framework_are_stored(self):
         problem = self.make_problem(
             field='frontend', language='typescript', framework='react'

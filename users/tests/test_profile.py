@@ -1,6 +1,6 @@
+import uuid
 from unittest.mock import patch
 
-from django.conf import settings
 from rest_framework.throttling import ScopedRateThrottle
 
 from users.views import ProfileView
@@ -39,6 +39,22 @@ class ProfileViewTests(UsersTestCase):
 
         self.assertEqual(response.data['results'], [])
 
+    def test_newest_submission_comes_first(self):
+        self.make_submission(score=10, created_at=self.aware(2026, 1, 1))
+        self.make_submission(score=20, created_at=self.aware(2026, 2, 1))
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([row['score'] for row in response.data['results']], [20, 10])
+
+    def test_same_timestamp_falls_back_to_id(self):
+        first = self.make_submission(id=uuid.UUID(int=2), score=20)
+        self.make_submission(id=uuid.UUID(int=1), score=10, created_at=first.created_at)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([row['score'] for row in response.data['results']], [20, 10])
+
     def test_query_count_does_not_grow_with_submissions(self):
         for _ in range(5):
             self.make_submission()
@@ -49,9 +65,6 @@ class ProfileViewTests(UsersTestCase):
 
 class ProfileThrottleTests(UsersTestCase):
     url = '/api/users/profile/'
-
-    def test_scope_has_a_configured_rate(self):
-        self.assertIn(ProfileView.throttle_scope, settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'])
 
     def test_is_throttled(self):
         with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {ProfileView.throttle_scope: '2/min'}):

@@ -12,7 +12,7 @@ from .base import ProblemsTestCase
 class EvaluatorTestCase(ProblemsTestCase):
     def run_evaluation(
         self, files=None, problem=None, report=None, grader_state=None, runner_state=None,
-        wait_exc=None, reload_exc=None, run_exc=None,
+        wait_exc=None, reload_exc=None, run_exc=None, network_exc=None, from_env_exc=None,
     ):
         import docker as real_docker
 
@@ -47,8 +47,10 @@ class EvaluatorTestCase(ProblemsTestCase):
 
         with patch('problems.services.evaluators.base.docker') as docker_mod:
             docker_mod.errors = real_docker.errors
+            docker_mod.from_env.side_effect = from_env_exc
             self.client = docker_mod.from_env.return_value
             self.client.containers.run.side_effect = fake_run
+            self.client.networks.create.side_effect = network_exc
             self.network = self.client.networks.create.return_value
             self.network.name = 'veelcode-net'
             return evaluate(files or {'main.py': 'x = 1'}, problem.id)
@@ -186,6 +188,26 @@ class BackendEvaluatorTests(EvaluatorTestCase):
         self.runner.remove.assert_called_once_with(force=True)
         self.network.remove.assert_called_once()
 
+    def test_docker_being_unavailable_is_an_infra_error(self):
+        import docker as real_docker
+
+        from problems.services.evaluators import ContainerInfraError
+
+        with self.assertRaises(ContainerInfraError):
+            self.run_evaluation(from_env_exc=real_docker.errors.DockerException('daemon down'))
+
+        self.client.containers.run.assert_not_called()
+
+    def test_a_failed_network_setup_starts_no_container(self):
+        import docker as real_docker
+
+        from problems.services.evaluators import ContainerInfraError
+
+        with self.assertRaises(ContainerInfraError):
+            self.run_evaluation(network_exc=real_docker.errors.APIError('no network'))
+
+        self.client.containers.run.assert_not_called()
+
     def test_the_report_is_scored(self):
         result = self.run_evaluation(report='<testsuite tests="4" failures="1"/>')
 
@@ -297,6 +319,15 @@ class FrontendEvaluatorTests(EvaluatorTestCase):
         app_url = self.calls['grader']['kwargs']['environment']['APP_URL']
         self.assertEqual(command[command.index('--base-url') + 1], app_url)
         self.assertEqual(self.calls['grader']['image'], 'veelcode-frontend-grader')
+
+    def test_both_containers_share_a_private_network_without_internet(self):
+        self.run_evaluation(problem=self.make_frontend_problem('react'))
+
+        self.assertTrue(self.client.networks.create.call_args.kwargs['internal'])
+        for role in ('runner', 'grader'):
+            with self.subTest(role=role):
+                self.assertEqual(self.calls[role]['kwargs']['network'], 'veelcode-net')
+                self.assertNotIn('network_mode', self.calls[role]['kwargs'])
 
     def test_the_submission_is_mounted_read_only(self):
         self.run_evaluation(problem=self.make_frontend_problem('next.js'))
