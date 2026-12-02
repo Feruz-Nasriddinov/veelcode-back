@@ -38,7 +38,7 @@ def evaluate_tasks(self, submission_id, files):
     except ContainerInfraError as exc:
         if self.request.retries >= self.max_retries:
             submission.status, submission.error_message = 'failed', 'Infra error after retries'
-            submission.save(update_fields=['status', 'error_message'])
+            submission.save(update_fields=['status', 'error_message', 'problem_version'])
             return
         raise self.retry(exc=exc)
 
