@@ -17,9 +17,10 @@ class EvaluationTaskTests(ProblemsTestCase):
 
         submission = self.make_submission()
 
-        with patch('problems.tasks.evaluate', autospec=True, return_value={'percentage': 90.0}):
+        with patch('problems.tasks.evaluate', autospec=True, return_value={'percentage': 90.0}) as evaluate:
             evaluate_tasks(submission.id, {'main.py': 'print(1)'})
 
+        evaluate.assert_called_once_with({'main.py': 'print(1)'}, submission.problem_id)
         submission.refresh_from_db()
         self.assertEqual(submission.status, 'done')
         self.assertEqual(submission.score, 90)

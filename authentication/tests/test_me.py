@@ -63,11 +63,3 @@ class MeTests(AuthTestCase):
         response = self.client.get(ME_URL)
 
         self.assertEqual(response.status_code, 401)
-
-    def test_access_cookie_still_works_after_logout_is_not_possible(self):
-        self.login()
-        self.client.post('/api/auth/logout/', format='json')
-
-        response = self.client.get(ME_URL)
-
-        self.assertEqual(response.status_code, 401)

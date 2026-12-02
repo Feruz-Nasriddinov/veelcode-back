@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.db import IntegrityError, transaction
 from rest_framework.throttling import ScopedRateThrottle
 
-from problems.models import Problem, ProblemFile
+from problems.models import Problem, ProblemFile, UpdateProblem
 from users.models import User
 
 from .base import PASSWORD, UPLOAD_URL, UploaderTestCase
@@ -261,7 +261,11 @@ class UploadProblemFileLimitTests(UploaderTestCase):
         problem_file = ProblemFile.objects.create(problem=self.problem, directory='a.py', content='x')
 
         response = self.client.post(
-            self.update_url(problem_file.id), {'new_content': 'x' * (256 * 1024 + 1)}, format='json'
+            self.update_url(problem_file.id),
+            {'title': 'Grow a.py', 'new_content': 'x' * (256 * 1024 + 1)},
+            format='json',
         )
 
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data), {'new_content'})
+        self.assertEqual(UpdateProblem.objects.count(), 0)

@@ -108,9 +108,9 @@ class SubmissionModelTests(UsersTestCase):
         self.assertIn(submission, self.problem.submissions.all())
 
     def test_deleting_the_user_deletes_their_submissions(self):
-        self.make_submission()
+        self.make_submission(user=self.other)
 
-        self.user.submissions.all().delete()
+        self.other.delete()
 
         self.assertEqual(Submission.objects.count(), 0)
 

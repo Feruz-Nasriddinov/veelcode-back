@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from config.testing import SecureAPIClient
@@ -11,6 +12,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from users.models import User
 
 from .base import ACCESS_COOKIE, LOGIN_URL, LOGOUT_URL, ME_URL, REFRESH_COOKIE, REFRESH_URL, AuthTestCase
+
+ADMIN_LOGIN_URL = f'/{settings.ADMIN_URL_PATH}login/'
 
 
 class LoggedOutAccessTokenTests(AuthTestCase):
@@ -47,11 +50,13 @@ class RefreshReuseTests(AuthTestCase):
 
         user = self.create_user()
         raw = str(RefreshToken.for_user(user))
+        other_session = RefreshToken.for_user(user)
         RefreshToken(raw).blacklist()
-        token = RefreshToken(raw, verify=False)
 
-        with self.assertRaises(TokenError):
-            services.rotate_refresh_token(str(token))
+        with patch.object(RefreshToken, 'check_blacklist'), self.assertRaises(TokenError):
+            services.rotate_refresh_token(raw)
+
+        self.assertTrue(BlacklistedToken.objects.filter(token__jti=other_session['jti']).exists())
 
 
 class SpoofedForwardedForTests(AuthTestCase):
@@ -90,7 +95,7 @@ class AdminLoginThrottleTests(TestCase):
 
     def test_admin_login_is_limited_per_ip(self):
         statuses = [
-            self.client.post('/admin/login/', {'username': 'a', 'password': 'b'}).status_code
+            self.client.post(ADMIN_LOGIN_URL, {'username': 'a', 'password': 'b'}).status_code
             for _ in range(7)
         ]
 
@@ -98,7 +103,7 @@ class AdminLoginThrottleTests(TestCase):
         self.assertEqual(statuses[-1], 429)
 
     def test_admin_login_page_still_loads(self):
-        self.assertEqual(self.client.get('/admin/login/').status_code, 200)
+        self.assertEqual(self.client.get(ADMIN_LOGIN_URL).status_code, 200)
 
 
 class ApiDocsAccessTests(TestCase):

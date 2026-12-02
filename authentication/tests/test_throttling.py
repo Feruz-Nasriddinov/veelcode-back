@@ -64,10 +64,12 @@ class ThrottlingTests(AuthTestCase):
         for _ in range(3):
             self.assertEqual(self.login().status_code, 200)
 
+    @with_rates()
     def test_each_endpoint_has_its_own_counter(self):
         self.create_user(username='ryota', email='ryota@example.com')
-        for _ in range(3):
+        for _ in range(2):
             self.login()
+        self.assertEqual(self.login().status_code, 429)
 
         response = self.client.post(
             SIGNUP_URL, self.signup_payload(username='fresh', email='fresh@example.com'),
