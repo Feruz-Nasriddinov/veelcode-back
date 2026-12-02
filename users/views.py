@@ -30,7 +30,7 @@ class ProfileView(APIView):
 
     def get(self, request):
 
-        submissions = Submission.objects.filter(user = request.user).select_related('problem', 'user')
+        submissions = Submission.objects.filter(user = request.user).select_related('problem', 'user').order_by('-created_at', '-id')
 
         paginator = HistoryPagination()
 
