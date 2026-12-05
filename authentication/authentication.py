@@ -47,4 +47,4 @@ class CookieJWTAuthentication(JWTAuthentication):
         enforce_csrf(request)
 
     def authenticate_header(self, request):
-        return 'Cookie realm="%s"' % self.www_authenticate_realm
+        return f'Cookie realm="{self.www_authenticate_realm}"'

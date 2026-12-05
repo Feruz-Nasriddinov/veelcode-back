@@ -114,9 +114,11 @@ class EvaluationTaskTests(ProblemsTestCase):
 
         from problems.tasks import evaluate_tasks
 
-        with patch.object(evaluate_tasks, 'retry', side_effect=Retry()) as retry:
-            with self.assertRaises(Retry):
-                evaluate_tasks(uuid.uuid4(), {})
+        with (
+            patch.object(evaluate_tasks, 'retry', side_effect=Retry()) as retry,
+            self.assertRaises(Retry)
+        ):
+            evaluate_tasks(uuid.uuid4(), {})
 
         retry.assert_called_once()
 
@@ -125,10 +127,12 @@ class EvaluationTaskTests(ProblemsTestCase):
 
         from problems.tasks import evaluate_tasks
 
-        with patch('problems.tasks.evaluate') as evaluate:
-            with patch.object(evaluate_tasks, 'retry', side_effect=Retry()):
-                with self.assertRaises(Retry):
-                    evaluate_tasks(uuid.uuid4(), {})
+        with (
+            patch('problems.tasks.evaluate') as evaluate,
+            patch.object(evaluate_tasks, 'retry', side_effect=Retry()),
+            self.assertRaises(Retry)
+        ):
+            evaluate_tasks(uuid.uuid4(), {})
 
         evaluate.assert_not_called()
 
@@ -157,10 +161,12 @@ class EvaluationTaskTests(ProblemsTestCase):
 
         submission = self.make_submission()
 
-        with patch('problems.tasks.evaluate', side_effect=ContainerInfraError('daemon gone')), \
-                patch.object(evaluate_tasks, 'retry', side_effect=Retry()) as retry:
-            with self.assertRaises(Retry):
-                evaluate_tasks(submission.id, {})
+        with (
+            patch('problems.tasks.evaluate', side_effect=ContainerInfraError('daemon gone')),
+            patch.object(evaluate_tasks, 'retry', side_effect=Retry()) as retry,
+            self.assertRaises(Retry)
+        ):
+            evaluate_tasks(submission.id, {})
 
         retry.assert_called_once()
         submission.refresh_from_db()
