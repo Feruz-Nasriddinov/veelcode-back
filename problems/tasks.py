@@ -1,6 +1,5 @@
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
-from .models import Problem
 from .services.evaluators import evaluate
 from users.models import Submission
 

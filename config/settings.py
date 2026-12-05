@@ -1,6 +1,5 @@
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, urlsplit
 import os
 import sys
 from dotenv import load_dotenv

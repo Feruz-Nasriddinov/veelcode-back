@@ -1,0 +1,9 @@
+extend-exclude = ["venv", "staticfiles", "**/migrations"]
+
+[lint]
+ignore = [
+    "RUF012",
+]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
