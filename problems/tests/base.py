@@ -1,7 +1,7 @@
 from django.core.cache import cache
 from django.test import TestCase
-from config.testing import SecureAPIClient
 
+from config.testing import SecureAPIClient
 from problems.models import Problem, ProblemFile
 from users.models import User
 

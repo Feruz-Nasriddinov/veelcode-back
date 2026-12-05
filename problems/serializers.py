@@ -5,7 +5,8 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
-from .models import Problem, ProblemFile, Comment, UpdateProblem
+from .models import Comment, Problem, ProblemFile, UpdateProblem
+
 
 class CommentAuthorSerializer(serializers.ModelSerializer):
     class Meta:

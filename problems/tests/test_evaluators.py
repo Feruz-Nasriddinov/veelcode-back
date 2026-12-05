@@ -59,7 +59,11 @@ class EvaluatorTestCase(ProblemsTestCase):
 class EvaluatorDispatchTests(ProblemsTestCase):
     def test_each_supported_problem_type_gets_its_evaluator(self):
         from problems.services.evaluators import (
-            DevOpsEvaluator, DjangoEvaluator, NextEvaluator, ReactEvaluator, get_evaluator,
+            DevOpsEvaluator,
+            DjangoEvaluator,
+            NextEvaluator,
+            ReactEvaluator,
+            get_evaluator,
         )
 
         cases = [

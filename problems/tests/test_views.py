@@ -7,7 +7,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from problems.models import ProblemFile
 from problems.views import SubmissionHistoryView
-from users.models import User, Submission
+from users.models import Submission, User
 
 from .base import PASSWORD, ProblemsTestCase
 

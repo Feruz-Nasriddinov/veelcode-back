@@ -1,7 +1,7 @@
 from django.core.cache import cache
 from django.test import TestCase
-from config.testing import SecureAPIClient
 
+from config.testing import SecureAPIClient
 from users.models import User
 
 PASSWORD = 'Sup3rSecret!pass'

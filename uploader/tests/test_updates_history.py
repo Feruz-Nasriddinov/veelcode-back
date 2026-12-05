@@ -4,8 +4,8 @@ from unittest.mock import patch
 from rest_framework.throttling import ScopedRateThrottle
 
 from problems.models import Problem, ProblemFile, UpdateProblem
-from users.models import User
 from uploader.views import UpdatesHistoryView
+from users.models import User
 
 from .base import PASSWORD, UploaderTestCase
 

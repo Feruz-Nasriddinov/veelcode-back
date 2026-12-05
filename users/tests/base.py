@@ -3,10 +3,10 @@ from datetime import datetime
 from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
-from config.testing import SecureAPIClient
 
+from config.testing import SecureAPIClient
 from problems.models import Problem
-from users.models import User, Submission
+from users.models import Submission, User
 
 PASSWORD = 'Sup3rSecret!pass'
 

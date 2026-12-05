@@ -12,7 +12,6 @@ from .base import (
     GOOGLE_URL,
     OAUTH_STATE_URL,
     REFRESH_COOKIE,
-    VALID_PASSWORD,
     AuthTestCase,
 )
 

@@ -1,6 +1,6 @@
 import uuid
 
-from problems.models import Problem, ProblemFile
+from problems.models import ProblemFile
 
 from .base import ProblemsTestCase
 

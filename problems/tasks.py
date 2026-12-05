@@ -1,12 +1,13 @@
+import logging
+
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
-from .services.evaluators import evaluate
+
 from users.models import Submission
 
-from .services.evaluators import ContainerInfraError
-from .services.evaluators.cleanup import remove_expired
 from .services import comments
-import logging
+from .services.evaluators import ContainerInfraError, evaluate
+from .services.evaluators.cleanup import remove_expired
 
 logger = logging.getLogger(__name__) 
 

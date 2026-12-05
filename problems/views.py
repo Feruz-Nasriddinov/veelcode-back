@@ -2,17 +2,21 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, F, Prefetch
 from django.utils import timezone
-from django.db.models import Prefetch, F, Count
 from kombu.exceptions import OperationalError
 from rest_framework import status
+from rest_framework.generics import ListAPIView, RetrieveAPIView, get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
-from rest_framework.generics import get_object_or_404, ListAPIView, RetrieveAPIView
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
-from .models import Problem, ProblemFile, Comment, Like
+from users.models import Submission
+from users.serializers import SubmissionSerializer
+
+from .models import Comment, Like, Problem, ProblemFile
+from .paginators import CommentPagination, HistoryPagination, ProblemPagination
 from .serializers import (
     ProblemSerializer,
     ProblemWithFilesSerializer,
@@ -22,9 +26,7 @@ from .serializers import (
 )
 from .services.comments import comments_for_viewer
 from .tasks import evaluate_tasks
-from .paginators import CommentPagination, ProblemPagination, HistoryPagination
-from users.models import Submission
-from users.serializers import SubmissionSerializer
+
 
 class ProblemListView(APIView):
     permission_classes = [IsAuthenticated]

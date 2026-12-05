@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from users.models import SocialAccount, User, Submission, UserLocation
+from users.models import SocialAccount, Submission, User, UserLocation
 
 from .base import PASSWORD, UsersTestCase
 
@@ -159,9 +159,8 @@ class SocialAccountModelTests(UsersTestCase):
     def test_one_provider_account_cannot_be_linked_to_two_users(self):
         self.make_account()
 
-        with transaction.atomic():
-            with self.assertRaises(IntegrityError):
-                self.make_account(user=self.other)
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            self.make_account(user=self.other)
 
     def test_deleting_the_user_deletes_their_links(self):
         # self.other rather than self.user: Problem.created_by is PROTECT, and

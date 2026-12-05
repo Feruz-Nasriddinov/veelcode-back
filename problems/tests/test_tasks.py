@@ -133,9 +133,8 @@ class EvaluationTaskTests(ProblemsTestCase):
         evaluate.assert_not_called()
 
     def test_internal_errors_are_not_exposed_by_the_api(self):
-        from users.serializers import SubmissionSerializer
-
         from problems.tasks import evaluate_tasks
+        from users.serializers import SubmissionSerializer
 
         submission = self.make_submission()
 

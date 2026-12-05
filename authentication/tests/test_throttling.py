@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.test import override_settings
 from rest_framework.throttling import ScopedRateThrottle
 
-from .base import GOOGLE_URL, REFRESH_URL, SIGNUP_URL, AuthTestCase
+from .base import REFRESH_URL, SIGNUP_URL, AuthTestCase
 
 THROTTLED_RATES = {
     'auth-signup': '2/hour',

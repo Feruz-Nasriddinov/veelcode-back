@@ -1,7 +1,16 @@
 from django.urls import path
+
 from .views import (
-    ProblemListView, ProblemDetailView, SubmissionHistoryView, SubmitView, SubmissionDetailView,
-    CommentView, CommentPatchView, CommentDeleteView, LikeView, UnlikeView,
+    CommentDeleteView,
+    CommentPatchView,
+    CommentView,
+    LikeView,
+    ProblemDetailView,
+    ProblemListView,
+    SubmissionDetailView,
+    SubmissionHistoryView,
+    SubmitView,
+    UnlikeView,
 )
 
 urlpatterns = [

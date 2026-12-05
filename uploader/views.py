@@ -1,18 +1,23 @@
-from rest_framework import status, generics
+from rest_framework import generics, status
+from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
-from rest_framework.generics import get_object_or_404
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from problems.models import Problem, ProblemFile, UpdateProblem
+from problems.paginators import HistoryPagination
 from problems.serializers import (
-    ProblemSerializer, ProblemFileUploadSerializer, ProblemFilesUploadSerializer,
-    UpdateProblemSerializer, UpdateProblemReadSerializer,
+    ProblemFilesUploadSerializer,
+    ProblemFileUploadSerializer,
+    ProblemSerializer,
+    UpdateProblemReadSerializer,
+    UpdateProblemSerializer,
 )
 
 from .services import add_problem_files
-from problems.paginators import HistoryPagination
+
+
 class UploadProblemView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = 'upload-problem'

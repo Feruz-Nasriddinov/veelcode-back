@@ -3,15 +3,23 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase, override_settings
-from config.testing import SecureAPIClient
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from config.testing import SecureAPIClient
 from users.models import User
 
-from .base import ACCESS_COOKIE, LOGIN_URL, LOGOUT_URL, ME_URL, REFRESH_COOKIE, REFRESH_URL, AuthTestCase
+from .base import (
+    ACCESS_COOKIE,
+    LOGIN_URL,
+    LOGOUT_URL,
+    ME_URL,
+    REFRESH_COOKIE,
+    REFRESH_URL,
+    AuthTestCase,
+)
 
 ADMIN_LOGIN_URL = f'/{settings.ADMIN_URL_PATH}login/'
 

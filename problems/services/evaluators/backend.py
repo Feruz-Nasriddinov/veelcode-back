@@ -1,5 +1,6 @@
 from .base import APP_PORT, Evaluator
 
+
 class DjangoEvaluator(Evaluator):
     runner_image = 'django-evaluator'
     runner_mount_path = '/src'

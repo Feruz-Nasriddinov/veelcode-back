@@ -18,7 +18,6 @@ from users.models import User
 
 from .base import PASSWORD, ProblemsTestCase
 
-
 URLS = {
     CommentView: '/api/problems/{problem_id}/comments/',
     CommentPatchView: '/api/comments/{comment_id}/edit/',

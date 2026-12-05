@@ -1,4 +1,5 @@
 from django.test import override_settings
+
 from config.testing import SecureAPIClient
 
 from .base import (

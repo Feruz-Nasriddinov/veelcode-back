@@ -3,7 +3,13 @@ from django.test import override_settings
 
 from users.models import UserLocation
 
-from .base import ACCESS_COOKIE, REFRESH_COOKIE, SIGNUP_URL, VALID_PASSWORD, AuthTestCase
+from .base import (
+    ACCESS_COOKIE,
+    REFRESH_COOKIE,
+    SIGNUP_URL,
+    VALID_PASSWORD,
+    AuthTestCase,
+)
 
 User = get_user_model()
 

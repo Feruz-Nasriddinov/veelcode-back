@@ -8,7 +8,8 @@ from pathlib import Path, PurePosixPath
 
 import docker
 from django.conf import settings
-from requests.exceptions import ConnectionError as RequestsConnectionError, ReadTimeout
+from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import ReadTimeout
 
 logger = logging.getLogger(__name__)
 

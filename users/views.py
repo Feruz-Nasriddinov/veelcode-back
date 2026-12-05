@@ -1,17 +1,18 @@
-from django.db.models import Count
-from django.db.models.functions import TruncDate
-from django.utils import timezone
-
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.db.models import Count
+from django.db.models.functions import TruncDate
+from django.utils import timezone
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from problems.paginators import HistoryPagination
+
 from .models import Submission, UserLocation
 from .serializers import ProfileSerializer
-from problems.paginators import HistoryPagination
+
 
 def get_user_tz(user):
 

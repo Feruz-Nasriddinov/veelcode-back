@@ -1,5 +1,11 @@
 from django.urls import path
-from .views import UploadProblemView, UploadProblemDetailView, UpdateUploadedProblemView, UpdatesHistoryView
+
+from .views import (
+    UpdatesHistoryView,
+    UpdateUploadedProblemView,
+    UploadProblemDetailView,
+    UploadProblemView,
+)
 
 urlpatterns = [
     path('uploader/problem/', UploadProblemView.as_view()),

@@ -1,6 +1,9 @@
 from rest_framework import serializers
-from .models import Submission
+
 from problems.serializers import ProblemSerializer
+
+from .models import Submission
+
 
 class SubmissionSerializer(serializers.ModelSerializer):
     problem = ProblemSerializer(read_only = True)

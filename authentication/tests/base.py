@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
+
 from config.testing import SecureAPIClient
 
 User = get_user_model()
