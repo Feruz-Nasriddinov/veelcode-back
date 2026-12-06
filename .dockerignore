@@ -1,0 +1,10 @@
+.git
+.github
+.claude
+.env
+venv
+.venv
+*.sqlite3
+staticfiles
+__pycache__
+.ruff_cache

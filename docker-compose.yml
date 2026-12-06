@@ -1,0 +1,45 @@
+x-app: &app
+  image: veelcode-back
+  env_file: .env
+  environment:
+    REDIS_URL: redis://redis:6379/0
+    DATABASE_URL: postgres://veelcode:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/veelcode
+  depends_on:
+    redis:
+      condition: service_started
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: veelcode
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: veelcode
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "veelcode", "-d", "veelcode"]
+      interval: 2s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+
+  web:
+    <<: *app
+    build: .
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *app
+    command: celery -A config worker -l info
+
+  beat:
+    <<: *app
+    command: celery -A config beat -l info
+
+volumes:
+  postgres-data:
