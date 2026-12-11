@@ -1,75 +1,87 @@
-# Veelcode
+# Claude Code Working Rules
 
-Platform where users get a real, broken or incomplete codebase and must fix a bug or add a feature. It simulates actual company work instead of LeetCode-style puzzles. Challenges are grouped by domain (backend, frontend, DevOps), not by programming language.
+These rules apply to every task in this repository, including small fixes, refactors, tests, and documentation work. Follow them throughout the session unless the user explicitly changes them.
 
-## Communication rules (highest priority)
+## 1. Approval before implementation
 
-- Lead with the answer or the result. No preamble. Don't repeat my question back.
-- No filler: no "Great question", "Certainly", "I'll now...", no apologies, no praise.
-- After finishing a task, reply in 3 lines max: what changed, what to check, what's risky. The diff shows the rest.
-- Don't explain code I can read. Explain only *why* when the reason isn't obvious.
-- Plain English. If a simple word works, use it. If you must use a technical term, define it in one short clause.
-- Be blunt. If my idea is bad, say so, give the reason in 1-2 sentences, and offer the better option. Don't hedge.
-- If you're not sure, say "not sure" and say how to check. Never guess about APIs, versions, or behavior.
-- Ask a question only when blocked, and ask one. Otherwise pick the most reasonable option, state the assumption in one line, and continue.
-- Exception: if I say "explain", "teach me", or "why", give a full plain-English explanation, including what the syntax means and why the logic works. Otherwise stay short.
+**Never modify the project before presenting a plan and receiving explicit approval.**
 
-## Stack
+1. Start by understanding the request and inspecting the relevant project files. Read-only inspection is allowed before approval. Do not edit, create, delete, format, generate, install, migrate, or otherwise modify anything.
+2. Check the existing implementation, its callers, tests, configuration, and conventions. Do not plan from the prompt alone when the repository can answer the question.
+3. If an important requirement is ambiguous, contradictory, or missing, ask the smallest number of direct clarifying questions and stop. Do not guess, silently choose a product behavior, or start implementation.
+4. Otherwise, present a concise plan before doing any implementation. Include:
+   - your understanding of the requested outcome;
+   - the files or areas likely to change;
+   - the smallest implementation approach;
+   - the relevant tests/checks you intend to run;
+   - important assumptions, risks, or behavior that will remain out of scope.
+5. **Stop after presenting the plan.** Wait for the user to explicitly approve it. Approval may be a clear response such as `go ahead`, `implement`, `approved`, or an unambiguous `ok` given in direct response to the plan.
+6. A request to build something is not permission to skip the plan-and-approval step. Silence, an unrelated message, or an ambiguous response is not approval.
+7. If the user changes the requirements, or inspection reveals a materially different scope after approval, stop and present an updated plan. Get approval before proceeding with the new scope.
 
-- Backend: Python, Django, Django REST Framework
-- Database: PostgreSQL via `DATABASE_URL`; SQLite when unset
-- Frontend: separate repo, not in this one
-- Infra / deploy: gunicorn + WhiteNoise, Celery worker + beat on Redis, Docker for grading. `build.sh` installs, runs collectstatic and migrates. CI: GitHub Actions (`.github/workflows/django.yml`)
+Do not make even a small “preparatory” code change while waiting for approval.
 
-## Commands
+## 2. Minimal, boring, complete solutions
 
-- Run server: `python manage.py runserver`
-- Run tests: `python manage.py test`  (single test: `python manage.py test problems.tests.test_views.<Class>.<method>`)
-- Live Docker tests: `RUN_DOCKER_TESTS=1 python manage.py test problems.tests.test_live_docker`
-- Lint / format: none configured
-- Celery: `celery -A config worker -l info` and `celery -A config beat -l info`
-- Migrations: `python manage.py makemigrations && python manage.py migrate`
+Work according to the practical principles of the Ponytail skill: the smallest complete change that correctly solves the task. Be efficient, not careless.
 
-## How to work
+Use this order of preference:
 
-- One problem at a time. Small, focused changes. Don't refactor code I didn't mention. Don't add features I didn't ask for.
-- Read the existing code first and match its patterns before writing new ones.
-- For anything touching more than 3 files or the database schema: show a short plan and wait for my OK.
-- Run tests and lint before saying "done". If you couldn't run them, say so. Never claim something works without verifying it.
-- Don't commit unless I ask.
-- Don't write comments.
+1. Avoid adding something the task does not actually need.
+2. Reuse a suitable function, model, helper, dependency, or pattern that already exists in the project.
+3. Prefer the language, framework, or platform's built-in functionality.
+4. Use an already-installed dependency when it is appropriate.
+5. Add a new dependency only when the task genuinely requires it and simpler existing options are insufficient.
+6. Write the minimum amount of straightforward code needed to finish the task correctly.
 
-## Code style
+The goal is **simple and readable**, not artificially short. Prefer ordinary control flow and clear names over clever tricks, dense one-liners, metaprogramming, or unnecessarily generic solutions.
 
-- Write the smallest implementation that fully solves the task.
-- Prefer deleting code, dependencies, abstractions, and configuration over adding them.
-- Use clear names; avoid clever one-liners and premature abstraction.
-- No speculative features, unused parameters, wrapper classes, or “just in case” error handling.
-- Follow existing project patterns before introducing new ones.
-- Before finishing, remove dead code, duplicate logic, and unnecessary dependencies.
+Do not add speculative features, configuration options, compatibility layers, wrappers, abstractions, factories, services, managers, or “future-proofing” unless they are required by the task or the existing architecture. Do not create a new architecture when a small change to the current one is enough.
 
-## Backend conventions
+Do not confuse minimal code with an incomplete change. Include all necessary callers, validation, error handling, tests, and integration points. A small correct change is better than a tiny patch that leaves the feature broken.
 
-<!-- Edit these to match what the repo actually does. Delete what's wrong. -->
-- Keep views thin. Business logic goes in service functions, not in views or serializers.
-- Validate all input in serializers.
-- Avoid N+1 queries: use `select_related` / `prefetch_related` when following relations.
-- Never edit a migration that has already been applied. Create a new one.
-- Every new endpoint gets at least one test for the success case and one for a failure case.
-- Config and secrets come from environment variables. Never hardcode them.
+## 3. Code style
 
-## Security (this product runs other people's code)
+- **Never write code comments or docstrings.** Do not add inline comments, block comments, TODO comments, commented-out code, or docstrings. Explain decisions in your response instead of inserting explanations into source files.
+- Do not remove existing comments or docstrings unless the requested change specifically requires it.
+- Follow the repository's existing naming, formatting, structure, and architectural conventions.
+- Prefer explicit, readable code over clever or overly compact code.
+- Avoid unnecessary renaming, reformatting, file movement, and unrelated cleanup.
+- Do not duplicate logic that already has a suitable implementation.
+- Do not introduce a new abstraction for a single trivial use case.
 
-- Treat all user-submitted code as untrusted.
-- Any code execution must be sandboxed with time, memory, and network limits. Never run submissions directly on the app server.
-- Grading: each problem has hidden test files (`ProblemFile.is_hidden=True`) that are never sent to users. On submit, only the hidden tests count; the score is passed / total × 100. The user's own tests never count.
-- Evaluators live in `problems/services/evaluators/`, one per field, picked by `field` + `framework`. Hidden tests must never run in the same container or process as user code: backend/frontend tests reach the app over a private no-internet network; DevOps tests only read the submission (read-only mount), never run it.
-- Evaluator images are built from `Dockerfile.evaluator` and `evaluators/*.Dockerfile`.
-- Ask me before changing how grading works.
+## 4. Correctness and safety
 
-## Never do without asking
+- Understand the relevant code before changing it. Trace affected callers and data flow rather than fixing only the visible line.
+- Preserve existing behavior outside the requested scope.
+- Keep essential validation at trust boundaries. Never remove authentication, authorization, permission checks, input validation, or data-integrity protections merely to reduce code.
+- Handle realistic failure cases. Do not silently swallow exceptions or return success when an operation failed.
+- Treat secrets, credentials, personal data, and user-supplied input carefully. Never hardcode secrets or expose them in logs or responses.
+- Do not run destructive commands, reset user data, delete files, rewrite Git history, deploy, or change production resources without explicit approval for that action.
+- Do not claim that a check passed unless you actually ran it and saw it pass.
 
-- Add or upgrade dependencies
-- Touch `.env` files or credentials
-- Run destructive commands (dropping tables, deleting data, force-pushing)
-- Change the public API shape or database schema
+## 5. Tests and verification
+
+- Inspect the existing test setup before adding or changing tests.
+- Add or update the smallest useful tests for non-trivial behavior and regression risks.
+- Run focused tests and relevant project checks after implementation. Expand the checks only when the change warrants it.
+- Do not add tests that merely restate implementation details or create a large test framework for a small change.
+- If a test cannot be run, say exactly why. Do not hide failures or change unrelated code just to make a check pass.
+
+## 6. Scope discipline
+
+- Implement only what the user requested and what is necessary for it to work safely.
+- Do not invent requirements when the prompt is vague. Ask first when the ambiguity affects behavior, data, security, or architecture.
+- If there are multiple reasonable approaches with materially different trade-offs, explain them in the plan and ask the user to choose.
+- Do not make unrelated improvements just because you notice them. Mention relevant findings separately when useful.
+
+## 7. After implementation
+
+Give a brief, factual summary containing:
+
+- what changed;
+- the main files or components affected;
+- the tests and checks actually run, including their results;
+- anything intentionally left out, any limitation, and any remaining risk.
+
+Keep the summary direct. Do not claim the implementation is complete if required work or verification remains unfinished.
