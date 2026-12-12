@@ -21,6 +21,9 @@ class User(AbstractUser):
         error_messages={'unique': 'A user with that username already exists.'},
     )
     email = models.EmailField(unique=True)
+    number_of_done_daily_tasks = models.PositiveIntegerField(default=0)
+    number_of_correct_daily_tasks = models.PositiveIntegerField(default=0)
+    #TODO -> analysis app should be added and more fields should be introduced in the future
 
     class Meta(AbstractUser.Meta):
         constraints = [

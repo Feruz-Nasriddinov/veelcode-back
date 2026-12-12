@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/', include('problems.urls')),
     path('api/', include('uploader.urls')),
     path('api/users/', include('users.urls')),
+    path('api/daily-tasks/', include('daily_tasks.urls')),
     path('api/schema', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger'),
 ]

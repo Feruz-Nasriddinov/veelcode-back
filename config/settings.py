@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'users',
     'problems',
     'uploader',
+    'daily_tasks',
     'drf_spectacular',
 ]
 
@@ -249,6 +250,7 @@ REST_FRAMEWORK = {
         'update-problem': '10/min',
         'auth-state': '20/min',
         'updates-history': '20/min',
+        'daily-task': '5/min',
     },
 }
 
