@@ -148,6 +148,66 @@ Update proposals are reviewed in the admin with the **Accept selected updates** 
 
 ---
 
+## Request Flow
+
+### How a request reaches Django
+
+In production the browser only ever talks to the frontend's address. The frontend's Vercel project passes API calls on to this app, so to the browser everything is one site. That is what lets the `SameSite=Lax` cookies and the CSRF cookie work.
+
+```
+Browser ──► https://veelcode.vercel.app ──► Vercel ──► https://veelcode.onrender.com ──► Render's proxy ──► gunicorn ──► Django
+```
+
+Vercel decides what to do by path (`vercel.json` in the frontend repo):
+
+| Path | What happens |
+|------|--------------|
+| `/api/...`, `/admin/...`, `/static/...` | Forwarded to this app, with an `x-origin-secret` header added. |
+| A file in the frontend build (JS, CSS, images) | Served by Vercel. |
+| Anything else | Vercel returns the frontend's `index.html`, and React handles the page. |
+
+A request that goes straight to `veelcode.onrender.com` doesn't carry the secret, so it gets `403`. This also means nobody can fake their IP address (see `NUM_PROXIES` below) by skipping Vercel.
+
+Locally, the Vite dev server does Vercel's job: it forwards `/api` to the backend and rewrites `Origin`, `Referer` and the cookie domain so Django sees a same-origin request. `ORIGIN_SECRET` stays unset locally, so the secret check is off.
+
+### How the frontend makes calls
+
+All calls go through one axios client (`src/api/client.ts` in the frontend repo), which sends cookies with every request.
+
+1. **Before the first write** (any method other than GET, HEAD, OPTIONS or TRACE), it calls `GET /api/auth/csrf/` if there's no `csrftoken` cookie yet. Django sets the cookie.
+2. **Every write** sends the `csrftoken` cookie's value back in an `X-CSRFToken` header.
+3. **Login or signup** (`POST /api/auth/login/` or `/signup/`) sets the `access_token` and `refresh_token` cookies. JavaScript can't read them; the browser just sends them back.
+4. **Normal calls** send `access_token` automatically. `refresh_token` is only sent to `/api/auth/...`, because of its cookie path.
+5. **After 10 minutes** the access token expires and calls return `401`. The client then calls `POST /api/auth/refresh/` once, gets new cookies, and repeats the failed call. If the refresh fails too, the user is signed out.
+6. **Logout** (`POST /api/auth/logout/`) blacklists the refresh token, revokes the access token and clears both cookies.
+
+### How Django handles a request
+
+**Middleware** runs first, in this order (`MIDDLEWARE` in `config/settings.py`):
+
+1. `OriginSecretMiddleware`: `403` if `ORIGIN_SECRET` is set and the `x-origin-secret` header doesn't match.
+2. `RequestSizeLimitMiddleware`: `413` if the body is over 8 MB.
+3. `SecurityMiddleware`: redirects plain HTTP to HTTPS (when `DEBUG=False`) and adds HSTS.
+4. `CorsMiddleware`: only matters for origins listed in `CORS_ALLOWED_ORIGINS`. With the Vercel proxy, nothing is cross-origin, so it does nothing.
+5. `WhiteNoiseMiddleware`: serves `/static/` files (admin CSS and JS) and stops there.
+6. Sessions, common, CSRF, auth, messages and clickjacking middleware. Django's own CSRF middleware skips DRF views, which do their own CSRF check (below); it does protect the admin.
+
+**Then the DRF view** runs these steps in order:
+
+1. **Who is calling?** `CookieJWTAuthentication` reads the `access_token` cookie.
+   - No cookie: the caller is anonymous.
+   - Bad, expired or revoked token: `401`.
+   - Valid token: the caller is that user, and for writes the CSRF header is checked too (`403` if missing or wrong).
+2. **Allowed?** Most views need a logged-in user (`401` if not). Public views (`PublicAPIView`: signup, login, OAuth, refresh, logout, csrf) skip the cookie check but always check CSRF on writes.
+3. **Too many requests?** `ScopedRateThrottle` counts calls per view scope (see [Throttling](#throttling)), keyed by user id when logged in and by IP address otherwise. The IP is read from `X-Forwarded-For` with `NUM_PROXIES`: with Vercel and Render in front, it's `2`. Over the limit: `429`.
+4. **Input check:** a serializer validates the body (`400` on bad input).
+5. **Work:** the view or a service function reads and writes the database.
+6. **Response:** JSON, plus any `Set-Cookie` headers. The browser gets it back through Render and Vercel.
+
+**Submissions** don't wait for grading. `POST /api/problems/<id>/submit/` saves the submission, puts a grading job on the Celery queue in Redis, and returns `202` with a `submission_id`. A Celery worker runs the tests in Docker (see [Code Evaluation Pipeline](#code-evaluation-pipeline)), and the frontend polls `GET /api/problems/<submission_id>/score/` for the result.
+
+---
+
 ## Code Evaluation Pipeline
 
 1. `POST /api/problems/<id>/submit/` validates the files, creates a `Submission` with `status=pending`, queues the Celery task `evaluate_tasks`, and increases the problem's `submission_count`.
@@ -279,7 +339,8 @@ See `.env.example`. Origins must include the scheme (`https://...`), or Django r
 | `SECURE_HSTS_INCLUDE_SUBDOMAINS` | on if `DEBUG` is off | Applies HSTS to subdomains too. |
 | `SECURE_HSTS_PRELOAD` | `False` | Only for an owned domain you will submit to the browser preload list. Hard to undo. |
 | `AUTH_COOKIE_DOMAIN` | none | Only for sharing cookies across subdomains. |
-| `NUM_PROXIES` | `1` | Number of reverse proxies in front of the app. Used to find the real client IP for rate limits. |
+| `NUM_PROXIES` | `1` | Number of reverse proxies in front of the app. Used to find the real client IP for rate limits. Set `2` when the frontend's Vercel project proxies requests here, since Render adds its own proxy. |
+| `ORIGIN_SECRET` | none | When set, any request without a matching `x-origin-secret` header gets `403`. Use the same value as the frontend Vercel project's `ORIGIN_SECRET`, so the app is only reachable through Vercel and clients can't fake their IP for rate limits. |
 | `ADMIN_URL_PATH` | `admin/` | Path of the Django admin. Change it in production. |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | empty | Google sign-in. Scopes `openid email`. Unset means `/api/auth/google/` answers `400`. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` | empty | GitHub sign-in. Scopes `read:user user:email`. Unset means `/api/auth/github/` answers `400`. |
@@ -395,6 +456,8 @@ Never edit an applied migration — create a new one.
 ### Deploy
 
 `build.sh` installs dependencies, runs `collectstatic` and applies migrations. Serve with `gunicorn config.wsgi`. Static files are served by WhiteNoise. The Celery worker needs Docker access and the evaluator images.
+
+The frontend on Vercel proxies `/api/`, the admin path and `/static/` to this app, so the browser sees one site and the `SameSite=Lax` cookies and CSRF work unchanged. Set `ORIGIN_SECRET` to match Vercel's, `NUM_PROXIES=2`, `CSRF_TRUSTED_ORIGINS` to the frontend origin, and `ALLOWED_HOSTS` to this app's own host. `CORS_ALLOWED_ORIGINS` isn't needed for that setup. See [Request Flow](#request-flow).
 
 ---
 

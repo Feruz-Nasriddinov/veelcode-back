@@ -53,6 +53,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'config.middleware.OriginSecretMiddleware',
     'config.middleware.RequestSizeLimitMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
@@ -173,6 +174,8 @@ PROBLEM_MAX_TOTAL_CHARS = 1024 * 1024
 REJECTED_PROBLEM_COMMENTS_KEEP_DAYS = 30
 
 REQUEST_MAX_BYTES = 8 * 1024 * 1024
+
+ORIGIN_SECRET = os.getenv('ORIGIN_SECRET', '')
 
 EVALUATOR_WORKSPACE_SIZE = '128m'
 EVALUATOR_TMP_SIZE = '64m'

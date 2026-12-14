@@ -1,5 +1,20 @@
+import hmac
+
 from django.conf import settings
 from django.http import HttpResponse
+
+
+class OriginSecretMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        expected = settings.ORIGIN_SECRET
+        if expected:
+            supplied = request.META.get('HTTP_X_ORIGIN_SECRET', '')
+            if not hmac.compare_digest(supplied.encode(), expected.encode()):
+                return HttpResponse('Forbidden.', status=403)
+        return self.get_response(request)
 
 
 class RequestSizeLimitMiddleware:
