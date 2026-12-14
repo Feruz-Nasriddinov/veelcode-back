@@ -1,7 +1,11 @@
+import logging
+
 import requests
 from django.conf import settings
 
 from users.models import SocialAccount
+
+logger = logging.getLogger(__name__)
 
 GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo'
@@ -16,6 +20,12 @@ class OAuthError(Exception):
     pass
 
 
+def _provider_error(payload):
+    if not isinstance(payload, dict):
+        return None, None
+    return payload.get('error'), payload.get('error_description')
+
+
 def _request(method, url, **kwargs):
     try:
         response = requests.request(method, url, timeout=REQUEST_TIMEOUT, **kwargs)
@@ -23,6 +33,15 @@ def _request(method, url, **kwargs):
         raise OAuthError('Could not reach the identity provider.')
 
     if response.status_code >= 400:
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        error, description = _provider_error(payload)
+        logger.warning(
+            'OAuth provider rejected %s %s: status=%s error=%s description=%s',
+            method, url, response.status_code, error, description,
+        )
         raise OAuthError('The identity provider rejected the request.')
 
     try:
@@ -46,6 +65,11 @@ def _exchange_code(url, code, client_id, client_secret, redirect_uri, extra=None
     token = _request('POST', url, data=data, headers=headers)
     access_token = token.get('access_token')
     if not access_token:
+        error, description = _provider_error(token)
+        logger.warning(
+            'OAuth token exchange at %s returned no access token: error=%s description=%s',
+            url, error, description,
+        )
         raise OAuthError('The authorization code is invalid or expired.')
     return access_token
 

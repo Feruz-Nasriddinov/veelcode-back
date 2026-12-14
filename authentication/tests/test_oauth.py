@@ -256,6 +256,22 @@ class GoogleLoginFailureTests(SocialLoginTestCase):
 
         self.assertRejected(self.social_login(GOOGLE_URL))
 
+    def test_logs_the_provider_error_without_secrets(self):
+        self.mock_provider(self.google_routes(**{GOOGLE_TOKEN_URL: FakeResponse(
+            {'error': 'redirect_uri_mismatch', 'error_description': 'Bad Request'}, 400
+        )}))
+
+        with self.assertLogs('authentication.oauth', 'WARNING') as logs:
+            response = self.social_login(GOOGLE_URL, code='secret-auth-code')
+
+        self.assertRejected(response)
+        self.assertEqual(response.data['detail'], 'The identity provider rejected the request.')
+        output = '\n'.join(logs.output)
+        self.assertIn('redirect_uri_mismatch', output)
+        self.assertIn('status=400', output)
+        self.assertNotIn('google-client-secret', output)
+        self.assertNotIn('secret-auth-code', output)
+
     def test_unreadable_response(self):
         self.mock_provider(
             self.google_routes(**{GOOGLE_TOKEN_URL: FakeResponse(None)})
@@ -363,6 +379,21 @@ class GithubLoginTests(SocialLoginTestCase):
             response.data['detail'], 'The authorization code is invalid or expired.'
         )
         self.assertFalse(User.objects.exists())
+
+    def test_logs_the_token_exchange_error_without_secrets(self):
+        self.mock_provider(self.github_routes(**{GITHUB_TOKEN_URL: {
+            'error': 'bad_verification_code',
+            'error_description': 'The code passed is incorrect or expired.',
+        }}))
+
+        with self.assertLogs('authentication.oauth', 'WARNING') as logs:
+            response = self.social_login(GITHUB_URL, code='secret-auth-code')
+
+        self.assertEqual(response.status_code, 400)
+        output = '\n'.join(logs.output)
+        self.assertIn('bad_verification_code', output)
+        self.assertNotIn('github-client-secret', output)
+        self.assertNotIn('secret-auth-code', output)
 
     def test_username_falls_back_when_login_is_missing(self):
         self.mock_provider(self.github_routes(**{GITHUB_USER_URL: {'id': 42}}))
