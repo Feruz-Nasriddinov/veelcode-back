@@ -10,6 +10,7 @@ from .views import (
     OAuthStateView,
     RefreshView,
     SignupView,
+    SocialConnectView,
     SocialLoginView,
 )
 
@@ -18,6 +19,8 @@ urlpatterns = [
     path('login/', LoginView.as_view()),
     path('google/', SocialLoginView.as_view(provider=SocialAccount.GOOGLE)),
     path('github/', SocialLoginView.as_view(provider=SocialAccount.GITHUB)),
+    path('google/connect/', SocialConnectView.as_view(provider=SocialAccount.GOOGLE)),
+    path('github/connect/', SocialConnectView.as_view(provider=SocialAccount.GITHUB)),
     path('oauth-state/', OAuthStateView.as_view()),
     path('refresh/', RefreshView.as_view()),
     path('logout/', LogoutView.as_view()),

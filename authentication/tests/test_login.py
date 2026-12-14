@@ -43,7 +43,7 @@ class LoginSuccessTests(AuthTestCase):
     def test_returns_public_data_only(self):
         response = self.login()
 
-        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email'})
+        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email', 'connected_providers'})
 
     def test_no_token_in_response_body(self):
         response = self.login()

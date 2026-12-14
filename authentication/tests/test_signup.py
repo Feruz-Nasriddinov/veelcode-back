@@ -19,7 +19,7 @@ class SignupSuccessTests(AuthTestCase):
         response = self.signup()
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email'})
+        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email', 'connected_providers'})
         self.assertEqual(response.data['username'], 'ryota')
         self.assertEqual(response.data['email'], 'ryota@example.com')
         self.assertTrue(User.objects.filter(username='ryota').exists())

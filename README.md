@@ -66,9 +66,11 @@ The OpenAPI schema is at `GET /api/schema` and Swagger UI at `GET /api/docs`. Bo
 | `GET` | `/api/auth/oauth-state/` | **Public.** Returns `{"state": "..."}` and sets an `oauth_state` cookie (10 minutes). Pass `state` to the provider's authorize URL. |
 | `POST` | `/api/auth/google/` | **Public.** `code` and `state` from Google's redirect. `state` must match the `oauth_state` cookie. Creates or links an account and sets auth cookies. |
 | `POST` | `/api/auth/github/` | **Public.** `code` and `state` from GitHub's redirect. `state` must match the `oauth_state` cookie. Creates or links an account and sets auth cookies. |
+| `POST` | `/api/auth/<provider>/connect/` | `provider` is `google` or `github`. Connects that provider to the logged-in user, so it can be used to log in from then on. `code` and `state` as for social login. Refused if the provider's verified email isn't the account's email (case doesn't matter), if that provider account is connected to another user, or if this user already has a different account from that provider. Returns the user. |
+| `DELETE` | `/api/auth/<provider>/connect/` | Disconnects that provider from the logged-in user. `404` if it isn't connected. Refused if the account has no password and this is its only connected provider, since the user couldn't log in anymore. Returns the user. |
 | `POST` | `/api/auth/refresh/` | **Public.** Uses the refresh cookie to issue new tokens; the old refresh token is blacklisted. Reusing an already-blacklisted refresh token revokes all of that user's refresh tokens. |
 | `POST` | `/api/auth/logout/` | **Public.** Blacklists the refresh token, revokes the current access token, and clears both cookies. |
-| `GET` | `/api/auth/me/` | Current user (`id`, `username`, `email`). |
+| `GET` | `/api/auth/me/` | Current user (`id`, `username`, `email`, `connected_providers`, e.g. `["google"]`). Login, signup, refresh and the connect endpoints return the same shape. |
 
 ### Problems and submissions — `/api/problems/`
 
@@ -144,6 +146,7 @@ Update proposals are reviewed in the admin with the **Accept selected updates** 
 - Cookies use `SameSite=Lax`, and are HTTPS-only (`Secure`) unless `DEBUG=True`.
 - **CSRF:** every non-GET request, including login and signup, must send the `csrftoken` cookie value in an `X-CSRFToken` header. Get the cookie from `GET /api/auth/csrf/`.
 - JWTs are signed with `JWT_SIGNING_KEY`, kept separate from `SECRET_KEY` so either can be rotated without breaking the other.
+- Social login never attaches Google or GitHub to an existing password account by itself, because signup doesn't verify email addresses. A logged-in user connects them with `/api/auth/<provider>/connect/`.
 - The user model is `users.User` (`AUTH_USER_MODEL`). Usernames and emails are unique regardless of case, and usernames can't contain `@`.
 
 ---

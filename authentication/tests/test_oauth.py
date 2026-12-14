@@ -10,12 +10,17 @@ from .base import (
     ACCESS_COOKIE,
     GITHUB_URL,
     GOOGLE_URL,
+    LOGOUT_URL,
+    ME_URL,
     OAUTH_STATE_URL,
     REFRESH_COOKIE,
     AuthTestCase,
 )
 
 User = get_user_model()
+
+GOOGLE_CONNECT_URL = '/api/auth/google/connect/'
+GITHUB_CONNECT_URL = '/api/auth/github/connect/'
 
 GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo'
@@ -92,7 +97,7 @@ class GoogleLoginSuccessTests(SocialLoginTestCase):
         response = self.social_login(GOOGLE_URL)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email'})
+        self.assertEqual(set(response.data.keys()), {'id', 'username', 'email', 'connected_providers'})
         self.assertEqual(response.data['email'], 'ryota@example.com')
         self.assertCookieSet(response, ACCESS_COOKIE)
         self.assertCookieSet(response, REFRESH_COOKIE)
@@ -490,3 +495,193 @@ class OAuthStateTests(SocialLoginTestCase):
         response = self.client.post(GOOGLE_URL, {'code': 'auth-code', 'state': state}, format='json')
 
         self.assertEqual(response.status_code, 400)
+
+
+@override_settings(**OAUTH_SETTINGS)
+class SocialConnectTests(SocialLoginTestCase):
+    def setUp(self):
+        super().setUp()
+        self.user = self.create_user()
+        self.login()
+
+    def connect(self, url=GOOGLE_CONNECT_URL, state=None):
+        return self.social_login(url, state=state)
+
+    def google_email(self, email):
+        return self.google_routes(**{GOOGLE_USERINFO_URL: {
+            'sub': '1234567890',
+            'email': email,
+            'email_verified': True,
+        }})
+
+    def test_connects_google_to_the_logged_in_user(self):
+        self.mock_provider(self.google_routes())
+
+        response = self.connect()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['connected_providers'], ['google'])
+        self.assertTrue(SocialAccount.objects.filter(
+            user=self.user, provider='google', provider_user_id='1234567890'
+        ).exists())
+        self.assertCookieCleared(response, 'oauth_state')
+
+    def test_connects_github_to_the_logged_in_user(self):
+        self.mock_provider(self.github_routes())
+
+        response = self.connect(GITHUB_CONNECT_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['connected_providers'], ['github'])
+
+    def test_me_lists_connected_providers(self):
+        self.mock_provider(self.google_routes())
+        self.connect()
+
+        self.assertEqual(self.client.get(ME_URL).data['connected_providers'], ['google'])
+
+    def test_social_login_works_after_connecting(self):
+        self.mock_provider(self.google_routes())
+        self.connect()
+        self.client.post(LOGOUT_URL)
+
+        response = self.social_login(GOOGLE_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['id'], self.user.id)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_email_must_match(self):
+        self.mock_provider(self.google_email('someone-else@example.com'))
+
+        response = self.connect()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['detail'],
+            'This Google account uses a different email address than your Veelcode account.',
+        )
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_email_match_ignores_case(self):
+        self.mock_provider(self.google_email('RYOTA@Example.com'))
+
+        self.assertEqual(self.connect().status_code, 200)
+
+    def test_account_connected_to_another_user_is_refused(self):
+        other = self.create_user(username='other', email='other@example.com')
+        SocialAccount.objects.create(user=other, provider='google', provider_user_id='1234567890')
+        self.mock_provider(self.google_routes())
+
+        response = self.connect()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['detail'], 'This Google account is already connected to another account.'
+        )
+        self.assertFalse(self.user.social_accounts.exists())
+
+    def test_second_account_from_the_same_provider_is_refused(self):
+        SocialAccount.objects.create(user=self.user, provider='google', provider_user_id='old-id')
+        self.mock_provider(self.google_routes())
+
+        response = self.connect()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['detail'], 'Your account already has a Google account connected.'
+        )
+        self.assertEqual(self.user.social_accounts.count(), 1)
+
+    def test_connecting_the_same_account_twice_is_a_no_op(self):
+        self.mock_provider(self.google_routes())
+
+        self.assertEqual(self.connect().status_code, 200)
+        self.assertEqual(self.connect().status_code, 200)
+        self.assertEqual(SocialAccount.objects.count(), 1)
+
+    def test_wrong_state_is_refused(self):
+        self.mock_provider(self.google_routes())
+        self.client.get(OAUTH_STATE_URL)
+
+        response = self.connect(state='attacker-state')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], 'Invalid login state.')
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_requires_login(self):
+        self.client.post(LOGOUT_URL)
+        self.mock_provider(self.google_routes())
+
+        self.assertEqual(self.connect().status_code, 401)
+        self.assertFalse(SocialAccount.objects.exists())
+
+
+@override_settings(**OAUTH_SETTINGS)
+class SocialDisconnectTests(SocialLoginTestCase):
+    def login_password_user_with_google(self):
+        user = self.create_user()
+        SocialAccount.objects.create(user=user, provider='google', provider_user_id='1234567890')
+        self.login()
+        return user
+
+    def login_social_only_user(self):
+        self.mock_provider(self.google_routes())
+        self.social_login(GOOGLE_URL)
+        return User.objects.get()
+
+    def test_disconnects_a_provider(self):
+        user = self.login_password_user_with_google()
+
+        response = self.client.delete(GOOGLE_CONNECT_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['connected_providers'], [])
+        self.assertFalse(user.social_accounts.exists())
+
+    def test_social_login_is_refused_again_after_disconnecting(self):
+        self.login_password_user_with_google()
+        self.client.delete(GOOGLE_CONNECT_URL)
+        self.client.post(LOGOUT_URL)
+        self.mock_provider(self.google_routes())
+
+        response = self.social_login(GOOGLE_URL)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['detail'],
+            'An account with this email already exists. Log in with your password.',
+        )
+
+    def test_not_connected_returns_404(self):
+        self.login_password_user_with_google()
+
+        self.assertEqual(self.client.delete(GITHUB_CONNECT_URL).status_code, 404)
+
+    def test_keeps_the_only_sign_in_method_of_a_password_less_account(self):
+        user = self.login_social_only_user()
+
+        response = self.client.delete(GOOGLE_CONNECT_URL)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['detail'], "This is your only way to sign in, so it can't be disconnected."
+        )
+        self.assertTrue(user.social_accounts.filter(provider='google').exists())
+
+    def test_password_less_account_can_drop_one_of_two_providers(self):
+        user = self.login_social_only_user()
+        SocialAccount.objects.create(user=user, provider='github', provider_user_id='42')
+
+        response = self.client.delete(GOOGLE_CONNECT_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['connected_providers'], ['github'])
+
+    def test_requires_login(self):
+        self.login_password_user_with_google()
+        self.client.post(LOGOUT_URL)
+
+        self.assertEqual(self.client.delete(GOOGLE_CONNECT_URL).status_code, 401)
+        self.assertEqual(SocialAccount.objects.count(), 1)

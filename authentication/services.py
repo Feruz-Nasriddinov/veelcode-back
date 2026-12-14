@@ -169,6 +169,39 @@ def link_social_account(*, provider, provider_user_id, email, username_seed):
     return user
 
 
+def connect_social_account(*, user, provider, code):
+    label = dict(SocialAccount.PROVIDERS)[provider]
+    profile = PROFILE_FETCHERS[provider](code)
+    if profile['email'].strip().lower() != user.email.strip().lower():
+        raise OAuthError(
+            f'This {label} account uses a different email address than your Veelcode account.'
+        )
+
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=user.pk)
+        existing = SocialAccount.objects.filter(
+            provider=provider, provider_user_id=profile['provider_user_id']
+        ).first()
+        if existing is not None:
+            if existing.user_id == user.pk:
+                return
+            raise OAuthError(f'This {label} account is already connected to another account.')
+        if user.social_accounts.filter(provider=provider).exists():
+            raise OAuthError(f'Your account already has a {label} account connected.')
+        SocialAccount.objects.create(
+            user=user, provider=provider, provider_user_id=profile['provider_user_id']
+        )
+
+
+@transaction.atomic
+def disconnect_social_account(*, user, provider):
+    user = User.objects.select_for_update().get(pk=user.pk)
+    account = user.social_accounts.get(provider=provider)
+    if not user.has_usable_password() and user.social_accounts.count() == 1:
+        raise OAuthError("This is your only way to sign in, so it can't be disconnected.")
+    account.delete()
+
+
 def authenticate_social_user(*, provider, code):
     profile = PROFILE_FETCHERS[provider](code)
     user = link_social_account(**profile)

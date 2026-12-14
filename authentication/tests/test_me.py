@@ -19,7 +19,12 @@ class MeTests(AuthTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.data,
-            {'id': self.user.id, 'username': 'ryota', 'email': 'ryota@example.com'},
+            {
+                'id': self.user.id,
+                'username': 'ryota',
+                'email': 'ryota@example.com',
+                'connected_providers': [],
+            },
         )
 
     def test_unauthenticated_returns_401(self):

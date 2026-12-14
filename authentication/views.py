@@ -13,6 +13,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 
+from users.models import SocialAccount
+
 from . import services
 from .authentication import enforce_csrf
 from .cookies import (
@@ -37,6 +39,15 @@ class PublicAPIView(APIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         enforce_csrf(request)
+
+
+def oauth_state_matches(request, state):
+    expected_state = request.COOKIES.get(settings.OAUTH_STATE_COOKIE_NAME, '')
+    return bool(expected_state) and hmac.compare_digest(expected_state.encode(), state.encode())
+
+
+def oauth_error(detail, status_code=status.HTTP_400_BAD_REQUEST):
+    return clear_oauth_state_cookie(Response({'detail': detail}, status=status_code))
 
 
 @method_decorator(
@@ -98,13 +109,8 @@ class SocialLoginView(PublicAPIView):
         serializer = OAuthCodeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        expected_state = request.COOKIES.get(settings.OAUTH_STATE_COOKIE_NAME, '')
-        if not expected_state or not hmac.compare_digest(
-            expected_state.encode(), serializer.validated_data['state'].encode()
-        ):
-            return clear_oauth_state_cookie(
-                Response({'detail': 'Invalid login state.'}, status=status.HTTP_400_BAD_REQUEST)
-            )
+        if not oauth_state_matches(request, serializer.validated_data['state']):
+            return oauth_error('Invalid login state.')
 
         try:
             user = services.authenticate_social_user(
@@ -112,15 +118,50 @@ class SocialLoginView(PublicAPIView):
                 code=serializer.validated_data['code'],
             )
         except OAuthError as exc:
-            return clear_oauth_state_cookie(
-                Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-            )
+            return oauth_error(str(exc))
         except IntegrityError:
             raise ValidationError({'detail': 'That username or email is already taken.'})
 
         access, refresh = services.issue_tokens(user)
         response = Response(PublicUserSerializer(user).data, status=status.HTTP_200_OK)
         return clear_oauth_state_cookie(set_auth_cookies(response, access, refresh))
+
+
+@method_decorator(sensitive_post_parameters('code'), name='dispatch')
+class SocialConnectView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_scope = 'auth-social'
+    provider = None
+
+    def post(self, request):
+        serializer = OAuthCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        if not oauth_state_matches(request, serializer.validated_data['state']):
+            return oauth_error('Invalid login state.')
+
+        try:
+            services.connect_social_account(
+                user=request.user,
+                provider=self.provider,
+                code=serializer.validated_data['code'],
+            )
+        except OAuthError as exc:
+            return oauth_error(str(exc))
+        except IntegrityError:
+            return oauth_error('This account is already connected to another account.')
+
+        return clear_oauth_state_cookie(Response(PublicUserSerializer(request.user).data))
+
+    def delete(self, request):
+        try:
+            services.disconnect_social_account(user=request.user, provider=self.provider)
+        except SocialAccount.DoesNotExist:
+            return Response({'detail': 'Not connected.'}, status=status.HTTP_404_NOT_FOUND)
+        except OAuthError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(PublicUserSerializer(request.user).data)
 
 
 class OAuthStateView(PublicAPIView):

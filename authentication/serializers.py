@@ -9,10 +9,15 @@ User = get_user_model()
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
+    connected_providers = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ['id', 'username', 'email']
-        read_only_fields = fields
+        fields = ['id', 'username', 'email', 'connected_providers']
+        read_only_fields = ['id', 'username', 'email']
+
+    def get_connected_providers(self, user):
+        return sorted(user.social_accounts.values_list('provider', flat=True))
 
 
 class SignupSerializer(serializers.Serializer):
