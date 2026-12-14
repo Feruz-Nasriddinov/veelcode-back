@@ -1,7 +1,7 @@
 x-app: &app
   image: veelcode-back
   env_file: .env
-  environment:
+  environment: &app-env
     REDIS_URL: redis://redis:6379/0
     DATABASE_URL: postgres://veelcode:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/veelcode
   depends_on:
@@ -36,6 +36,14 @@ services:
   worker:
     <<: *app
     command: celery -A config worker -l info
+    environment:
+      <<: *app-env
+      TMPDIR: /tmp/veelcode-evaluator
+    group_add:
+      - ${DOCKER_GID:?set DOCKER_GID in .env}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/veelcode-evaluator:/tmp/veelcode-evaluator
 
   beat:
     <<: *app

@@ -20,14 +20,18 @@ class ReactEvaluator(FrontendEvaluator):
     def runner_command(self):
         return [
             'bash', '-c',
-            f'{COPY_TO_WORKSPACE} && node_modules/.bin/vite build && '
-            f'exec node /opt/veelcode/serve.js dist {APP_PORT}',
+            (
+                f'{COPY_TO_WORKSPACE} && node_modules/.bin/vite build && '
+                f'exec node /opt/veelcode/serve.js dist {APP_PORT}'
+            ),
         ]
 
 class NextEvaluator(FrontendEvaluator):
     def runner_command(self):
         return [
             'bash', '-c',
-            f'{COPY_TO_WORKSPACE} && node_modules/.bin/next build && '
-            f'exec node_modules/.bin/next start -H 0.0.0.0 -p {APP_PORT}',
+            (
+                f'{COPY_TO_WORKSPACE} && node_modules/.bin/next build && '
+                f'exec node_modules/.bin/next start -H 0.0.0.0 -p {APP_PORT}'
+            ),
         ]

@@ -303,7 +303,7 @@ class CleanupLiveDockerTests(TestCase):
         expired_network = client.networks.create(
             'veelcode-cleanup-expired', internal=True, labels=self.labels(now - 10)
         )
-        live_network = client.networks.create(
+        client.networks.create(
             'veelcode-cleanup-live', internal=True, labels=self.labels(now + 600)
         )
         expired = client.containers.run(

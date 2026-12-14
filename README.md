@@ -6,7 +6,7 @@
 
 Veelcode tests practical engineering skills: reading code you didn't write, debugging, and extending an existing system. Challenges are grouped by domain (backend, frontend, DevOps), not by programming language.
 
-This repository is the **Django REST API backend**. It handles cookie-based JWT auth, problems and comments, problem authoring, and grading submissions in isolated Docker containers through Celery.
+This repository is the **Django REST API backend**. It handles cookie-based JWT auth, problems and comments, problem authoring, daily multiple-choice questions, and grading submissions in isolated Docker containers through Celery.
 
 ---
 
@@ -35,9 +35,13 @@ veelcode-back/
 │   ├── services/evaluators/ # One evaluator per field (backend / frontend / devops)
 │   └── management/commands/seed.py
 ├── uploader/                # Problem authoring endpoints (no models of its own)
+├── daily_tasks/             # Daily multiple-choice questions and answers
 ├── evaluators/              # Dockerfiles + pytest plugin for the grading images
+├── Dockerfile               # Image for the API, Celery worker and beat
+├── docker-compose.yml       # Postgres, Redis, web, worker, beat
 ├── Dockerfile.evaluator     # Image that runs submitted Django apps
 ├── build.sh                 # Deploy build: install, collectstatic, migrate
+├── ruff.toml                # Lint config
 ├── .github/workflows/django.yml
 └── requirements.txt
 ```
@@ -80,6 +84,8 @@ Submission limits (`config/settings.py`): at most 200 files, paths up to 255 cha
 
 ### Comments and likes
 
+Comments and likes only work on accepted problems. Reading, posting, editing, liking and unliking on any other problem return `404`. You can still delete your own comment.
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/problems/<problem_id>/comments/` | Paginated comments, each with `like_count` and `liked_by_me`. |
@@ -93,8 +99,19 @@ Submission limits (`config/settings.py`): at most 200 files, paths up to 255 cha
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score. Paginated. |
+| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score, newest first. Paginated. |
 | `GET` | `/api/users/profile/activity/?year=YYYY` | Submissions per day for a year, counted in your timezone. `year` runs from 2026 to the current year. |
+
+### Daily tasks — `/api/daily-tasks/`
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/daily-tasks/<YYYY-MM-DD>/` | That day's questions (at most one per domain), each with `id`, `domain`, `text` and `choices` (`id`, `text`). Returns `400` for a bad date and `404` if there are no questions or the date is after today in your timezone. |
+| `POST` | `/api/daily-tasks/<question_id>/answer/` | Body `{"choice_id": "<uuid>"}`. Returns `message` (`correct` / `incorrect`), the chosen choice's `description`, `correct_choice_id` and `correct_description`. Returns `400` if the choice belongs to another question, `404` if the question is dated after your today or has no correct choice, `409` if you already answered it. |
+
+Each question can be answered once per user. Answering increases the user's `number_of_done_daily_tasks`, and a correct answer also increases `number_of_correct_daily_tasks`.
+
+Questions are written in the Django admin: one question per domain per date, and exactly one correct choice per question. Answers are read-only in the admin.
 
 ### Problem authoring — `/api/uploader/`
 
@@ -112,6 +129,8 @@ A path can be stored once per problem, and a file can't share its path with a fo
 Upload limits: 200 files per problem, 256K characters per file, 1M characters per problem.
 
 Problems are accepted or rejected by changing `status` in the Django admin (path set by `ADMIN_URL_PATH`, default `/admin/`). Set `time_required` there too: the upload API doesn't accept it and the default is `0`. Admin login allows 5 attempts per minute per IP.
+
+When a problem is rejected, its `rejected_at` is set; it is cleared if the status changes again. A daily Celery beat task deletes the comments of problems that have been rejected for `REJECTED_PROBLEM_COMMENTS_KEEP_DAYS` days (30, in `config/settings.py`).
 
 Update proposals are reviewed in the admin with the **Accept selected updates** / **Reject selected updates** actions. Accepting one writes `new_content` to the file, increases the problem's `version` by 1, and rejects every other pending update for the same file. It fails if the problem would go over the 1M-character limit. Each submission records the `problem_version` it was graded against.
 
@@ -178,10 +197,24 @@ python manage.py runserver
 ```bash
 redis-server                          # if Redis isn't already running
 celery -A config worker -l info       # runs grading tasks
-celery -A config beat -l info         # removes leftover evaluator containers every 5 min, flushes expired JWTs daily
+celery -A config beat -l info         # removes leftover evaluator containers every 5 min; daily: flushes expired JWTs, deletes old comments on rejected problems
 ```
 
 To skip Redis and the worker during local work, set `CELERY_TASK_ALWAYS_EAGER=True`. Tasks then run inside the request.
+
+### Docker Compose
+
+```bash
+cp .env.example .env          # fill in SECRET_KEY, JWT_SIGNING_KEY, POSTGRES_PASSWORD and DOCKER_GID
+mkdir -m 1777 -p /tmp/veelcode-evaluator
+docker compose up --build
+```
+
+Starts Postgres 17, Redis 7, `web` (API on port 8000), `worker` and `beat`. All three app services use the `veelcode-back` image built from `Dockerfile` and read `.env`; Compose overrides `DATABASE_URL` and `REDIS_URL` to point at its own Postgres and Redis. `web` applies migrations on start, then runs gunicorn on `$PORT` (default `8000`). Postgres data is kept in the `postgres-data` volume.
+
+`POSTGRES_PASSWORD` is required and should only use URL-safe characters, since it goes into `DATABASE_URL`.
+
+The worker grades submissions through the host's Docker: it mounts `/var/run/docker.sock` and joins the group `DOCKER_GID` (`getent group docker | cut -d: -f3`). This gives the worker container root-level control of the host's Docker. Build the [evaluator images](#evaluator-images) on the host first. Submissions are written to `/tmp/veelcode-evaluator`, mounted at the same path in the worker so the host's Docker can mount them into the grading containers. Create it as shown above; if Docker creates it, it is owned by root and the worker can't write to it.
 
 ### Evaluator images
 
@@ -234,6 +267,8 @@ See `.env.example`. Origins must include the scheme (`https://...`), or Django r
 | `DEBUG` | `False` | Set `True` for local dev. Also turns off the HTTP-to-HTTPS redirect and `Secure` cookies; with `False`, all HTTP requests are redirected. |
 | `ALLOWED_HOSTS` | empty | Comma-separated. Required when `DEBUG=False`. |
 | `DATABASE_URL` | `sqlite:///db.sqlite3` | e.g. a Postgres URL in production. |
+| `POSTGRES_PASSWORD` | — | Only for `docker-compose.yml`, where it is required. URL-safe characters only. |
+| `DOCKER_GID` | — | Only for `docker-compose.yml`, where it is required. Group id of the host's `docker` group, so the worker can use the Docker socket. |
 | `REDIS_URL` | `redis://localhost:6379/0`, only when `DEBUG=True` or testing | **Required when `DEBUG=False`**. Celery broker and cache (throttling, revoked access tokens). |
 | `CELERY_BROKER_URL` | `REDIS_URL` | Overrides the broker. |
 | `CELERY_RESULT_BACKEND` | none | Optional. |
@@ -274,6 +309,7 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 | `upload-files` | 10/min | Adding files to a problem |
 | `update-problem` | 10/min | Proposing file updates |
 | `updates-history` | 20/min | Update proposal history |
+| `daily-task` | 5/min | Daily tasks and answering them |
 | `auth-signup` | 10/hour | Signup |
 | `auth-login` | 10/min | Login |
 | `auth-refresh` | 20/min | Refresh |
@@ -286,7 +322,7 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 ## Data Models
 
-**`users.User`** — extends `AbstractUser`. `username` and `email` are unique, case-insensitive.
+**`users.User`** — extends `AbstractUser`. `username` and `email` are unique, case-insensitive. `number_of_done_daily_tasks` and `number_of_correct_daily_tasks` count daily task answers.
 
 **`users.UserLocation`** — one per user. `timezone` (default `UTC`), set at signup, used by the activity endpoint.
 
@@ -294,7 +330,7 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 **`users.Submission`** — `id` (UUID), `user`, `problem`, `score` (0–100), `problem_version` (the problem version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
 
-**`problems.Problem`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `created_by` (`PROTECT`: a user who created problems can't be deleted), `created_at`.
+**`problems.Problem`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `rejected_at` (set when the status becomes rejected, cleared otherwise), `created_by` (`PROTECT`: a user who created problems can't be deleted), `created_at`.
 
 **`problems.ProblemFile`** — `id` (UUID), `problem`, `directory` (file path), `content`, `is_hidden` (hidden test files, never sent to users).
 
@@ -303,6 +339,12 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 **`problems.Comment`** — `user` (kept as `null` if the user is deleted), `problem`, `text`, `like_count`, `created_at`.
 
 **`problems.Like`** — `user`, `comment`, `created_at`. One like per user per comment.
+
+**`daily_tasks.Question`** — `id` (UUID), `domain` (backend/frontend/devops), `text`, `date` (default today). One question per domain per date.
+
+**`daily_tasks.Choice`** — `id` (UUID), `question`, `text`, `is_correct`, `description` (explanation shown after answering). At most one correct choice per question.
+
+**`daily_tasks.DailyTaskAnswer`** — `id` (UUID), `user`, `question`, `choice`, `is_correct`, `created_at`. One answer per user per question.
 
 ---
 
@@ -321,9 +363,17 @@ The live Docker tests are skipped unless `RUN_DOCKER_TESTS=1`. They need a runni
 
 Tests create a throwaway test database on whatever server `DATABASE_URL` points to. If your `.env` points at a remote Postgres, run with `DATABASE_URL=sqlite:///db.sqlite3` for a fast local run.
 
+### Lint
+
+```bash
+ruff check .
+```
+
+Configured in `ruff.toml` (migrations are excluded). CI runs it on every push and pull request.
+
 ### CI
 
-`.github/workflows/django.yml` runs on every push and pull request: `check`, `check --deploy`, a check that no migrations are missing, `migrate`, then the full test suite.
+`.github/workflows/django.yml` runs on every push and pull request: `ruff check .`, `check`, `check --deploy`, a check that no migrations are missing, `migrate`, then the full test suite.
 
 ### Database changes
 
