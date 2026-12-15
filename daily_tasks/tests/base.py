@@ -3,10 +3,9 @@ from django.test import TestCase
 from django.utils import timezone
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 from daily_tasks.models import Choice, Question
 from users.models import User
-
-PASSWORD = 'Sup3rSecret!pass'
 
 
 class DailyTasksTestCase(TestCase):
@@ -17,7 +16,7 @@ class DailyTasksTestCase(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         self.user = User.objects.create_user(
-            username='player', email='player@example.com', password=PASSWORD
+            username='player', email='player@example.com', password=TEST_PASSWORD
         )
         self.today = timezone.localdate()
         self.question = self.make_question(self.today)

@@ -9,6 +9,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 from users.models import User
 
 from .base import (
@@ -124,14 +125,14 @@ class AdminLoginThrottleTests(TestCase):
 class ApiDocsAccessTests(TestCase):
     def test_schema_is_closed_to_anonymous_and_normal_users(self):
         self.assertIn(SecureAPIClient().get('/api/schema').status_code, (401, 403))
-        user = User.objects.create_user(username='u', email='u@example.com', password='Sup3rSecret!pass')
+        user = User.objects.create_user(username='u', email='u@example.com', password=TEST_PASSWORD)
         client = SecureAPIClient()
         client.force_authenticate(user)
         self.assertEqual(client.get('/api/schema').status_code, 403)
 
     def test_schema_is_open_to_staff(self):
         admin = User.objects.create_user(
-            username='a', email='a@example.com', password='Sup3rSecret!pass', is_staff=True
+            username='a', email='a@example.com', password=TEST_PASSWORD, is_staff=True
         )
         client = SecureAPIClient()
         client.force_authenticate(admin)

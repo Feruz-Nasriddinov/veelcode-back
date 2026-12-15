@@ -5,6 +5,7 @@ from django.conf import settings
 from django.test import override_settings
 from django.utils import timezone
 
+from core.constants import TEST_PASSWORD
 from problems.models import Comment, Like, Problem
 from problems.services.comments import delete_rejected_problem_comments
 from problems.views import (
@@ -16,7 +17,7 @@ from problems.views import (
 )
 from users.models import User
 
-from .base import PASSWORD, ProblemsTestCase
+from .base import ProblemsTestCase
 
 URLS = {
     CommentView: '/api/problems/{problem_id}/comments/',
@@ -32,7 +33,7 @@ class CommentViewTestCase(ProblemsTestCase):
         super().setUp()
         self.problem = self.make_problem()
         self.other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
 
     def call(self, view, method, data=None, user=None, **kwargs):
@@ -513,7 +514,7 @@ class CommentListViewTests(CommentViewTestCase):
 
         for i in range(5):
             author = User.objects.create_user(
-                username=f'author{i}', email=f'author{i}@example.com', password=PASSWORD
+                username=f'author{i}', email=f'author{i}@example.com', password=TEST_PASSWORD
             )
             comment = self.make_comment(user=author, text=f'c{i}')
             Like.objects.create(user=self.user, comment=comment)

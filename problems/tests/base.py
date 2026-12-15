@@ -2,10 +2,9 @@ from django.core.cache import cache
 from django.test import TestCase
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 from problems.models import Problem, ProblemFile
 from users.models import User
-
-PASSWORD = 'Sup3rSecret!pass'
 
 
 class ProblemsTestCase(TestCase):
@@ -16,7 +15,7 @@ class ProblemsTestCase(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         self.user = User.objects.create_user(
-            username='ryota', email='ryota@example.com', password=PASSWORD
+            username='ryota', email='ryota@example.com', password=TEST_PASSWORD
         )
         self.client.force_authenticate(self.user)
 

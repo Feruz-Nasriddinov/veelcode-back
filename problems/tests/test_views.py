@@ -5,11 +5,12 @@ from unittest.mock import patch
 from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
 
+from core.constants import TEST_PASSWORD
 from problems.models import ProblemFile
 from problems.views import SubmissionHistoryView
 from users.models import Submission, User
 
-from .base import PASSWORD, ProblemsTestCase
+from .base import ProblemsTestCase
 
 
 class ProblemListViewTests(ProblemsTestCase):
@@ -255,7 +256,7 @@ class SubmissionHistoryViewTests(ProblemsTestCase):
 
     def test_does_not_return_other_users_submissions(self):
         other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         Submission.objects.create(
             user=other, problem=self.make_problem(), status='done', score=99
@@ -348,7 +349,7 @@ class SubmissionDetailViewTests(ProblemsTestCase):
 
     def test_another_users_submission_is_not_reachable(self):
         other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         theirs = Submission.objects.create(
             user=other, problem=self.make_problem(), status='done', score=99
@@ -405,7 +406,7 @@ class SubmitQueueLimitTests(ProblemsTestCase):
     def test_the_whole_platform_is_capped(self):
         problem = self.make_problem()
         for i in range(20):
-            other = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password=PASSWORD)
+            other = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password=TEST_PASSWORD)
             Submission.objects.create(user=other, problem=problem)
 
         response = self.submit(problem)

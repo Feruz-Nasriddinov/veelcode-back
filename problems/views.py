@@ -12,11 +12,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.paginators import CommentPagination, HistoryPagination, ProblemPagination
 from users.models import Submission
 from users.serializers import SubmissionSerializer
 
 from .models import Comment, Like, Problem, ProblemFile
-from .paginators import CommentPagination, HistoryPagination, ProblemPagination
 from .serializers import (
     ProblemSerializer,
     ProblemWithFilesSerializer,

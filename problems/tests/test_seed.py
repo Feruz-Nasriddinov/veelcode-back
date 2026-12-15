@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
+from core.constants import TEST_PASSWORD
 from problems.models import Comment, Problem, ProblemFile
 from problems.serializers import validate_submission_path
 from problems.services.evaluators import get_evaluator
@@ -13,7 +14,7 @@ from users.models import Submission, User
 
 
 @override_settings(DEBUG=True)
-@patch.dict(os.environ, {'SEED_PASSWORD': 'Sup3rSecret!pass'})
+@patch.dict(os.environ, {'SEED_PASSWORD': TEST_PASSWORD})
 class SeedCommandTests(TestCase):
     def seed(self):
         call_command('seed', stdout=StringIO())

@@ -3,6 +3,7 @@ from django.core.cache import cache
 from django.test import TestCase
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 
 User = get_user_model()
 
@@ -19,8 +20,6 @@ GOOGLE_URL = '/api/auth/google/'
 GITHUB_URL = '/api/auth/github/'
 OAUTH_STATE_URL = '/api/auth/oauth-state/'
 
-VALID_PASSWORD = 'Sup3rSecret!pass'
-
 
 class AuthTestCase(TestCase):
     client_class = SecureAPIClient
@@ -34,8 +33,8 @@ class AuthTestCase(TestCase):
         payload = {
             'username': 'ryota',
             'email': 'ryota@example.com',
-            'password': VALID_PASSWORD,
-            'password_confirmation': VALID_PASSWORD,
+            'password': TEST_PASSWORD,
+            'password_confirmation': TEST_PASSWORD,
         }
         payload.update(overrides)
         return payload
@@ -43,10 +42,10 @@ class AuthTestCase(TestCase):
     def signup(self, **overrides):
         return self.client.post(SIGNUP_URL, self.signup_payload(**overrides), format='json')
 
-    def create_user(self, username='ryota', email='ryota@example.com', password=VALID_PASSWORD):
+    def create_user(self, username='ryota', email='ryota@example.com', password=TEST_PASSWORD):
         return User.objects.create_user(username=username, email=email, password=password)
 
-    def login(self, identifier='ryota', password=VALID_PASSWORD):
+    def login(self, identifier='ryota', password=TEST_PASSWORD):
         return self.client.post(
             LOGIN_URL, {'identifier': identifier, 'password': password}, format='json'
         )

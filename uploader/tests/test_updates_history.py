@@ -3,11 +3,12 @@ from unittest.mock import patch
 
 from rest_framework.throttling import ScopedRateThrottle
 
+from core.constants import TEST_PASSWORD
 from problems.models import Problem, ProblemFile, UpdateProblem
 from uploader.views import UpdatesHistoryView
 from users.models import User
 
-from .base import PASSWORD, UploaderTestCase
+from .base import UploaderTestCase
 
 HISTORY_URL = '/api/uploader/history/'
 
@@ -34,7 +35,7 @@ class UpdatesHistoryViewTests(UploaderTestCase):
     def test_lists_only_updates_to_your_own_problems(self):
         mine = self.make_update(self.user, 'Mine')
         other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         self.make_update(other, 'Theirs')
 

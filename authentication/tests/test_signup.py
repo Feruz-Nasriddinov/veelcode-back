@@ -1,13 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
+from core.constants import TEST_PASSWORD
 from users.models import UserLocation
 
 from .base import (
     ACCESS_COOKIE,
     REFRESH_COOKIE,
     SIGNUP_URL,
-    VALID_PASSWORD,
     AuthTestCase,
 )
 
@@ -38,8 +38,8 @@ class SignupSuccessTests(AuthTestCase):
         self.signup()
         user = User.objects.get(username='ryota')
 
-        self.assertNotEqual(user.password, VALID_PASSWORD)
-        self.assertTrue(user.check_password(VALID_PASSWORD))
+        self.assertNotEqual(user.password, TEST_PASSWORD)
+        self.assertTrue(user.check_password(TEST_PASSWORD))
 
     def test_logs_the_user_in_by_setting_both_cookies(self):
         response = self.signup()

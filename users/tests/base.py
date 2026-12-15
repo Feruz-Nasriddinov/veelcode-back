@@ -5,10 +5,9 @@ from django.test import TestCase
 from django.utils import timezone
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 from problems.models import Problem
 from users.models import Submission, User
-
-PASSWORD = 'Sup3rSecret!pass'
 
 
 class UsersTestCase(TestCase):
@@ -19,10 +18,10 @@ class UsersTestCase(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         self.user = User.objects.create_user(
-            username='ryota', email='ryota@example.com', password=PASSWORD
+            username='ryota', email='ryota@example.com', password=TEST_PASSWORD
         )
         self.other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         self.problem = Problem.objects.create(
             title='Fix the cache', description='A broken cache layer',

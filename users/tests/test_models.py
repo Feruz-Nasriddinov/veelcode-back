@@ -2,20 +2,21 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
+from core.constants import TEST_PASSWORD
 from users.models import SocialAccount, Submission, User, UserLocation
 
-from .base import PASSWORD, UsersTestCase
+from .base import UsersTestCase
 
 
 class UserModelTests(TestCase):
     def test_create_user_hashes_the_password(self):
-        user = User.objects.create_user(username='ryota', email='ryota@example.com', password=PASSWORD)
+        user = User.objects.create_user(username='ryota', email='ryota@example.com', password=TEST_PASSWORD)
 
-        self.assertNotEqual(user.password, PASSWORD)
-        self.assertTrue(user.check_password(PASSWORD))
+        self.assertNotEqual(user.password, TEST_PASSWORD)
+        self.assertTrue(user.check_password(TEST_PASSWORD))
 
     def test_create_superuser(self):
-        user = User.objects.create_superuser(username='root', email='root@example.com', password=PASSWORD)
+        user = User.objects.create_superuser(username='root', email='root@example.com', password=TEST_PASSWORD)
 
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
@@ -31,7 +32,7 @@ class UserModelTests(TestCase):
 
     def test_username_allows_dot_dash_underscore_plus(self):
         user = User(username='ry.ota_1-x+y', email='ryota@example.com')
-        user.set_password(PASSWORD)
+        user.set_password(TEST_PASSWORD)
 
         user.full_clean()
 
@@ -55,24 +56,24 @@ class UserModelTests(TestCase):
 class UserUniquenessTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            username='ryota', email='ryota@example.com', password=PASSWORD
+            username='ryota', email='ryota@example.com', password=TEST_PASSWORD
         )
 
     def test_exact_duplicate_username_rejected(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(username='ryota', email='other@example.com', password=PASSWORD)
+            User.objects.create_user(username='ryota', email='other@example.com', password=TEST_PASSWORD)
 
     def test_case_insensitive_duplicate_username_rejected(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(username='RyOtA', email='other@example.com', password=PASSWORD)
+            User.objects.create_user(username='RyOtA', email='other@example.com', password=TEST_PASSWORD)
 
     def test_exact_duplicate_email_rejected(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(username='other', email='ryota@example.com', password=PASSWORD)
+            User.objects.create_user(username='other', email='ryota@example.com', password=TEST_PASSWORD)
 
     def test_case_insensitive_duplicate_email_rejected(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user(username='other', email='RYOTA@EXAMPLE.COM', password=PASSWORD)
+            User.objects.create_user(username='other', email='RYOTA@EXAMPLE.COM', password=TEST_PASSWORD)
 
     def test_lookup_is_case_insensitive_both_ways(self):
         self.assertEqual(User.objects.get(username__iexact='RYOTA'), self.user)

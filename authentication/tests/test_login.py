@@ -1,4 +1,6 @@
-from .base import ACCESS_COOKIE, LOGIN_URL, REFRESH_COOKIE, VALID_PASSWORD, AuthTestCase
+from core.constants import TEST_PASSWORD
+
+from .base import ACCESS_COOKIE, LOGIN_URL, REFRESH_COOKIE, AuthTestCase
 
 GENERIC_ERROR = 'Invalid credentials'
 
@@ -72,7 +74,7 @@ class LoginFailureTests(AuthTestCase):
 
     def test_nonexistent_username_gives_the_same_error(self):
         wrong_password = self.login(password='WrongPassword!1')
-        no_such_user = self.login(identifier='nobody', password=VALID_PASSWORD)
+        no_such_user = self.login(identifier='nobody', password=TEST_PASSWORD)
 
         self.assertGenericFailure(no_such_user)
         self.assertEqual(no_such_user.data, wrong_password.data)
@@ -80,7 +82,7 @@ class LoginFailureTests(AuthTestCase):
 
     def test_nonexistent_email_gives_the_same_error(self):
         wrong_password = self.login(password='WrongPassword!1')
-        no_such_user = self.login(identifier='nobody@example.com', password=VALID_PASSWORD)
+        no_such_user = self.login(identifier='nobody@example.com', password=TEST_PASSWORD)
 
         self.assertGenericFailure(no_such_user)
         self.assertEqual(no_such_user.data, wrong_password.data)

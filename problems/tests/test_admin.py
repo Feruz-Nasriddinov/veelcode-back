@@ -1,16 +1,17 @@
 from django.test import override_settings
 from django.urls import reverse
 
+from core.constants import TEST_PASSWORD
 from problems.models import ProblemFile, UpdateProblem
 from users.models import User
 
-from .base import PASSWORD, ProblemsTestCase
+from .base import ProblemsTestCase
 
 
 class UpdateProblemAdminActionTests(ProblemsTestCase):
     def setUp(self):
         super().setUp()
-        admin = User.objects.create_superuser(username='admin', email='admin@example.com', password=PASSWORD)
+        admin = User.objects.create_superuser(username='admin', email='admin@example.com', password=TEST_PASSWORD)
         self.client.force_login(admin)
         self.problem = self.make_problem()
         self.update = self.make_update(self.problem, 'Bump x', 'x = 2')

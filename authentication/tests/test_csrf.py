@@ -1,6 +1,7 @@
 from django.test import override_settings
 
 from config.testing import SecureAPIClient
+from core.constants import TEST_PASSWORD
 
 from .base import (
     CSRF_URL,
@@ -9,7 +10,6 @@ from .base import (
     REFRESH_COOKIE,
     REFRESH_URL,
     SIGNUP_URL,
-    VALID_PASSWORD,
     AuthTestCase,
 )
 
@@ -37,7 +37,7 @@ class CsrfEnforcementTests(EnforcingClientMixin, AuthTestCase):
         self.user = self.create_user(username='ryota', email='ryota@example.com')
         self.post(
             LOGIN_URL,
-            {'identifier': 'ryota', 'password': VALID_PASSWORD},
+            {'identifier': 'ryota', 'password': TEST_PASSWORD},
             token=self.csrf_token(),
         )
 
@@ -88,7 +88,7 @@ class PublicEndpointCsrfTests(EnforcingClientMixin, AuthTestCase):
     def test_login_without_a_csrf_token_is_rejected(self):
         self.create_user(username='ryota', email='ryota@example.com')
 
-        response = self.post(LOGIN_URL, {'identifier': 'ryota', 'password': VALID_PASSWORD})
+        response = self.post(LOGIN_URL, {'identifier': 'ryota', 'password': TEST_PASSWORD})
 
         self.assertEqual(response.status_code, 403)
 
@@ -97,7 +97,7 @@ class PublicEndpointCsrfTests(EnforcingClientMixin, AuthTestCase):
 
         response = self.post(
             LOGIN_URL,
-            {'identifier': 'ryota', 'password': VALID_PASSWORD},
+            {'identifier': 'ryota', 'password': TEST_PASSWORD},
             token=self.csrf_token(),
         )
 
@@ -106,7 +106,7 @@ class PublicEndpointCsrfTests(EnforcingClientMixin, AuthTestCase):
     def test_refresh_without_a_csrf_token_is_rejected(self):
         self.create_user(username='ryota', email='ryota@example.com')
         token = self.csrf_token()
-        self.post(LOGIN_URL, {'identifier': 'ryota', 'password': VALID_PASSWORD}, token=token)
+        self.post(LOGIN_URL, {'identifier': 'ryota', 'password': TEST_PASSWORD}, token=token)
         before = self.client.cookies[REFRESH_COOKIE].value
 
         response = self.post(REFRESH_URL)
@@ -117,7 +117,7 @@ class PublicEndpointCsrfTests(EnforcingClientMixin, AuthTestCase):
     def test_refresh_with_a_csrf_token_succeeds(self):
         self.create_user(username='ryota', email='ryota@example.com')
         token = self.csrf_token()
-        self.post(LOGIN_URL, {'identifier': 'ryota', 'password': VALID_PASSWORD}, token=token)
+        self.post(LOGIN_URL, {'identifier': 'ryota', 'password': TEST_PASSWORD}, token=token)
 
         response = self.post(REFRESH_URL, token=self.csrf_token())
 

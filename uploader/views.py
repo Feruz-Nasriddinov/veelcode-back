@@ -5,8 +5,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.paginators import HistoryPagination
 from problems.models import Problem, ProblemFile, UpdateProblem
-from problems.paginators import HistoryPagination
 from problems.serializers import (
     ProblemFilesUploadSerializer,
     ProblemFileUploadSerializer,

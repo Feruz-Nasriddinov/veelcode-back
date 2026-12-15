@@ -2,10 +2,11 @@ import uuid
 
 from django.utils import timezone
 
+from core.constants import TEST_PASSWORD
 from problems.models import Problem, ProblemFile, UpdateProblem
 from users.models import User
 
-from .base import PASSWORD, UploaderTestCase
+from .base import UploaderTestCase
 
 
 class UpdateUploadedProblemViewTests(UploaderTestCase):
@@ -22,7 +23,7 @@ class UpdateUploadedProblemViewTests(UploaderTestCase):
 
     def other_users_file(self):
         other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         theirs = Problem.objects.create(
             title='Theirs', description='x', difficulty='easy',

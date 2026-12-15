@@ -4,10 +4,11 @@ from unittest.mock import patch
 from django.db import IntegrityError, transaction
 from rest_framework.throttling import ScopedRateThrottle
 
+from core.constants import TEST_PASSWORD
 from problems.models import Problem, ProblemFile, UpdateProblem
 from users.models import User
 
-from .base import PASSWORD, UPLOAD_URL, UploaderTestCase
+from .base import UPLOAD_URL, UploaderTestCase
 
 
 class UploadProblemDetailViewTests(UploaderTestCase):
@@ -157,7 +158,7 @@ class UploadProblemDetailViewTests(UploaderTestCase):
 
     def test_cannot_add_files_to_someone_elses_problem(self):
         other = User.objects.create_user(
-            username='other', email='other@example.com', password=PASSWORD
+            username='other', email='other@example.com', password=TEST_PASSWORD
         )
         theirs = Problem.objects.create(
             title='Theirs', description='x', difficulty='easy',
