@@ -101,7 +101,7 @@ Comments and likes only work on accepted problems. Reading, posting, editing, li
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score, newest first. Paginated. |
+| `GET` | `/api/users/profile/` | Your submissions with language, framework, difficulty and score, newest first, plus your `number_of_done_daily_tasks` and `number_of_correct_daily_tasks` on each row. Paginated. |
 | `GET` | `/api/users/profile/activity/?year=YYYY` | Submissions per day for a year, counted in your timezone. `year` runs from 2026 to the current year. |
 
 ### Daily tasks — `/api/daily-tasks/`

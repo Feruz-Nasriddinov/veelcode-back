@@ -17,6 +17,9 @@ class ProfileViewTests(UsersTestCase):
         self.assertEqual(self.client.get(self.url).status_code, 401)
 
     def test_returns_own_submissions_with_problem_info(self):
+        self.user.number_of_done_daily_tasks = 5
+        self.user.number_of_correct_daily_tasks = 3
+        self.user.save()
         submission = self.make_submission(score=75)
 
         response = self.client.get(self.url)
@@ -30,6 +33,8 @@ class ProfileViewTests(UsersTestCase):
             'difficulty': 'medium',
             'score': 75,
             'created_at': submission.created_at.isoformat().replace('+00:00', 'Z'),
+            'number_of_done_daily_tasks': 5,
+            'number_of_correct_daily_tasks': 3,
         }])
 
     def test_excludes_other_users_submissions(self):
