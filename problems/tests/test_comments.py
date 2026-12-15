@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from core.constants import TEST_PASSWORD
+from core.paginators import CommentPagination
 from problems.models import Comment, Like, Problem
 from problems.services.comments import delete_rejected_problem_comments
 from problems.views import (
@@ -459,16 +460,17 @@ class CommentListViewTests(CommentViewTestCase):
         )
 
     def test_comments_are_paginated(self):
-        for i in range(21):
+        page_size = CommentPagination.page_size
+        for i in range(page_size + 1):
             self.make_comment(text=f'c{i}')
 
         first = self.list()
         second = self.list(page=2)
 
-        self.assertEqual(first.data['count'], 21)
-        self.assertEqual(len(first.data['results']), 20)
+        self.assertEqual(first.data['count'], page_size + 1)
+        self.assertEqual(len(first.data['results']), page_size)
         self.assertIsNotNone(first.data['next'])
-        self.assertEqual(first.data['results'][0]['text'], 'c20')
+        self.assertEqual(first.data['results'][0]['text'], f'c{page_size}')
         self.assertEqual([c['text'] for c in second.data['results']], ['c0'])
 
     def test_another_problems_comments_are_not_listed(self):

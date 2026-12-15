@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
 
 from core.constants import TEST_PASSWORD
+from core.paginators import ProblemPagination
 from problems.models import ProblemFile
 from problems.views import SubmissionHistoryView
 from users.models import Submission, User
@@ -65,13 +66,14 @@ class ProblemListViewTests(ProblemsTestCase):
         self.assertEqual([row['title'] for row in response.data['results']], ['Popular', 'Quiet'])
 
     def test_is_paginated(self):
-        for i in range(21):
+        page_size = ProblemPagination.page_size
+        for i in range(page_size + 1):
             self.make_problem(title=f'Problem {i}')
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.data['count'], 21)
-        self.assertEqual(len(response.data['results']), 20)
+        self.assertEqual(response.data['count'], page_size + 1)
+        self.assertEqual(len(response.data['results']), page_size)
         self.assertIsNotNone(response.data['next'])
 
 
