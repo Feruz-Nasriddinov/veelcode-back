@@ -296,7 +296,7 @@ done
 SEED_PASSWORD=<password> python manage.py seed
 ```
 
-Creates 10 users (`alice`, `bob`, … with emails `<name>@example.com`, all using `SEED_PASSWORD`), sample problems for every field with hidden tests, plus GitHub/Google social accounts for every other user, README update requests, comments, likes and a year of submissions. Only runs when `DEBUG=True`. Safe to run more than once: existing users aren't duplicated, and problem files are rebuilt from the seed file.
+Creates 10 users (`alice`, `bob`, … with emails `<name>@example.com`, all using `SEED_PASSWORD`), sample problems for every field with hidden tests, plus GitHub/Google social accounts for every other user, README update requests, comments, likes, a year of submissions, and daily questions (one per domain per day, from 7 days ago to 30 days ahead, picked from a small pool). Only runs when `DEBUG=True`. Safe to run more than once: existing users aren't duplicated, problem files are rebuilt from the seed file, and days that already have a question keep it. Run it again to extend the daily questions past the 30 days.
 
 ---
 

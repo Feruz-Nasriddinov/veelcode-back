@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from daily_tasks.models import Choice, Question
 from problems.models import Comment, Like, Problem, ProblemFile, UpdateProblem
 from users.models import SocialAccount, Submission, User, UserLocation
 
@@ -1111,8 +1112,77 @@ UPDATE_TITLES = [
 ]
 
 
+# Each entry: question text, then (choice, is_correct, explanation) with exactly one correct.
+DAILY_QUESTIONS = {
+    'backend': [
+        ('A client retries a POST after a timeout and the order is created twice. What prevents this?', [
+            ('Idempotency keys checked on the server', True, 'The server stores the key with the result and returns the same result for a repeat, so a retry cannot create a second order.'),
+            ('A longer client timeout', False, 'It makes retries rarer, but a slow response can still time out and be retried.'),
+            ('Switching the endpoint to PUT', False, 'The verb alone changes nothing; PUT is only idempotent if the handler replaces one known resource.'),
+            ('Rate limiting the endpoint', False, 'Limits volume, not duplicates; a single retry still gets through.'),
+        ]),
+        ('A list endpoint runs one extra query per row to load each row\'s author. What is this called?', [
+            ('The N+1 query problem', True, 'One query for the list plus one per row. Fetch the authors in the same query with a join or a batched lookup.'),
+            ('A deadlock', False, 'A deadlock is two transactions waiting on each other\'s locks, not extra queries.'),
+            ('A race condition', False, 'A race is about concurrent writes interleaving, not the number of queries.'),
+            ('Cache stampede', False, 'That is many requests rebuilding the same expired cache entry at once.'),
+        ]),
+        ('Two requests read a balance, both subtract 10 and both save. The balance only dropped by 10. What fixes it?', [
+            ('Do the update atomically in the database, or lock the row', True, 'An UPDATE ... SET balance = balance - 10, or SELECT ... FOR UPDATE, stops the second write from using a stale read.'),
+            ('Add an index on the balance column', False, 'Indexes speed up lookups; they do not order concurrent writes.'),
+            ('Cache the balance', False, 'A cache adds another stale copy and makes the lost update more likely.'),
+            ('Validate the amount in the serializer', False, 'Validation checks the input, not what another request did in between.'),
+        ]),
+    ],
+    'frontend': [
+        ('A list of 10,000 rows makes the page slow to scroll. What fixes it best?', [
+            ('Virtualize the list and render only visible rows', True, 'Only a few dozen DOM nodes exist at once, so layout and paint stay cheap however long the list is.'),
+            ('Wrap every row in memo', False, 'Saves re-renders, but all 10,000 rows still sit in the DOM.'),
+            ('Debounce the scroll handler', False, 'The cost is the size of the DOM, not the scroll events.'),
+            ('Move the list into a Web Worker', False, 'Workers cannot touch the DOM, which is where the cost is.'),
+        ]),
+        ('A search box fires a request on every keystroke and older responses sometimes overwrite newer ones. What fixes both?', [
+            ('Debounce the input and cancel or ignore stale requests', True, 'Fewer requests go out, and only the latest response is allowed to update the results.'),
+            ('Cache every response', False, 'Repeats get cheaper, but a slow old response can still land last.'),
+            ('Use a larger font for the results', False, 'Presentation does not change the order responses arrive in.'),
+            ('Send the requests over HTTP/2', False, 'Multiplexing makes them faster, not ordered.'),
+        ]),
+        ('An icon-only button has no visible text. What makes it usable with a screen reader?', [
+            ('An accessible name, such as aria-label', True, 'Screen readers announce the accessible name; without one the button is read as just "button".'),
+            ('A title attribute only', False, 'Title is shown on hover and is not reliably announced or available on touch.'),
+            ('A larger icon', False, 'Size helps sighted users, not screen reader users.'),
+            ('role="img" on the icon', False, 'That names the picture, not the button, and still needs a label.'),
+        ]),
+    ],
+    'devops': [
+        ('A deploy replaces all instances at once and the service is down for a minute. What avoids the outage?', [
+            ('A rolling deploy gated on readiness checks', True, 'New instances take traffic only once ready, and old ones keep serving until then.'),
+            ('More CPU for each instance', False, 'Faster startup shortens the gap, but every instance still restarts at the same time.'),
+            ('Deploying at night', False, 'Fewer users notice, but the outage is still there.'),
+            ('A bigger load balancer', False, 'It has nothing healthy to route to while every instance is restarting.'),
+        ]),
+        ('A container is killed and restarted every few hours with exit code 137. What is the most likely cause?', [
+            ('It ran out of its memory limit and was OOM-killed', True, '137 is 128 + 9, a SIGKILL, which is what the kernel sends when a container goes over its memory limit.'),
+            ('A syntax error in the app', False, 'That would fail on start, not after hours, and usually exits with 1.'),
+            ('The disk is full', False, 'A full disk causes write errors, not a SIGKILL.'),
+            ('The health check is too slow', False, 'A failed health check restarts it with SIGTERM first, not straight to 137 every time.'),
+        ]),
+        ('Where should a production database password live for a containerised app?', [
+            ('In a secret store, injected at runtime', True, 'It stays out of the image and the repo, can be rotated, and access to it can be limited and audited.'),
+            ('Hard-coded in the Dockerfile', False, 'Anyone who can pull the image can read it from the layers.'),
+            ('In the git repo, in a .env file', False, 'Everyone with repo access, and its history, has it forever.'),
+            ('In the app\'s logs at startup', False, 'Logs are copied and kept widely, so the secret leaks.'),
+        ]),
+    ],
+}
+
+# Dated from a week ago to a month ahead; the API hides a day until it is today for the user.
+DAILY_DAYS_BEFORE = 7
+DAILY_DAYS_AFTER = 30
+
+
 class Command(BaseCommand):
-    help = 'Fill the database with dummy users, social accounts, problems, update requests, comments, likes and submissions. Safe to run more than once.'
+    help = 'Fill the database with dummy users, social accounts, problems, update requests, comments, likes, submissions and daily questions. Safe to run more than once.'
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -1129,12 +1199,14 @@ class Command(BaseCommand):
             self.seed_updates(rng, problems)
             self.seed_comments(rng, users, problems)
             self.seed_submissions(rng, users, Problem.objects.filter(status='accepted'))
+            self.seed_daily_questions()
 
         self.stdout.write(self.style.SUCCESS(
             f'Done. users={User.objects.count()} problems={Problem.objects.count()} '
             f'files={ProblemFile.objects.count()} comments={Comment.objects.count()} '
             f'likes={Like.objects.count()} submissions={Submission.objects.count()} '
-            f'updates={UpdateProblem.objects.count()} social_accounts={SocialAccount.objects.count()}'
+            f'updates={UpdateProblem.objects.count()} social_accounts={SocialAccount.objects.count()} '
+            f'daily_questions={Question.objects.count()}'
         ))
 
     def seed_users(self, rng, password):
@@ -1215,3 +1287,15 @@ class Command(BaseCommand):
                 )
                 created_at = now - timedelta(days=rng.randint(0, 364), hours=rng.randint(0, 23))
                 Submission.objects.filter(pk=submission.pk).update(created_at=created_at)
+
+    def seed_daily_questions(self):
+        today = timezone.localdate()
+        for offset in range(-DAILY_DAYS_BEFORE, DAILY_DAYS_AFTER + 1):
+            day = today + timedelta(days=offset)
+            for domain, pool in DAILY_QUESTIONS.items():
+                text, choices = pool[day.toordinal() % len(pool)]
+                question, created = Question.objects.get_or_create(date=day, domain=domain, defaults={'text': text})
+                if created:
+                    Choice.objects.bulk_create(
+                        [Choice(question=question, text=c, is_correct=ok, description=d) for c, ok, d in choices]
+                    )

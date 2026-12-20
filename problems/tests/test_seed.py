@@ -5,8 +5,10 @@ from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from core.constants import TEST_PASSWORD
+from daily_tasks.models import Choice, Question
 from problems.models import Comment, Problem, ProblemFile
 from problems.serializers import validate_submission_path
 from problems.services.evaluators import get_evaluator
@@ -20,7 +22,7 @@ class SeedCommandTests(TestCase):
         call_command('seed', stdout=StringIO())
 
     def counts(self):
-        return [model.objects.count() for model in (User, Problem, ProblemFile, Comment, Submission)]
+        return [model.objects.count() for model in (User, Problem, ProblemFile, Comment, Submission, Question, Choice)]
 
     def test_every_seeded_problem_can_be_graded(self):
         self.seed()
@@ -36,6 +38,16 @@ class SeedCommandTests(TestCase):
                 self.assertTrue(hidden_tests)
                 for file in problem.files.all():
                     self.assertIsNone(validate_submission_path(file.directory), file.directory)
+
+    def test_today_has_one_question_per_domain_with_one_correct_choice(self):
+        self.seed()
+
+        today = Question.objects.filter(date=timezone.localdate())
+        self.assertEqual(sorted(today.values_list('domain', flat=True)), ['backend', 'devops', 'frontend'])
+        for question in today:
+            with self.subTest(domain=question.domain):
+                self.assertEqual(question.choices.filter(is_correct=True).count(), 1)
+                self.assertGreater(question.choices.count(), 1)
 
     def test_running_twice_does_not_duplicate_data(self):
         self.seed()
