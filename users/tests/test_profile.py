@@ -25,24 +25,46 @@ class ProfileViewTests(UsersTestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['results'], [{
-            'id': str(submission.id),
+        self.assertEqual(response.data['user'], {
+            'id': self.user.id,
             'username': 'ryota',
+            'number_of_done_daily_tasks': 5,
+            'number_of_correct_daily_tasks': 3,
+            'average_score': 75,
+        })
+        self.assertEqual(response.data['history']['results'], [{
+            'id': str(submission.id),
             'language': 'python',
             'framework': 'django',
             'difficulty': 'medium',
             'score': 75,
             'created_at': submission.created_at.isoformat().replace('+00:00', 'Z'),
-            'number_of_done_daily_tasks': 5,
-            'number_of_correct_daily_tasks': 3,
         }])
+
+    def test_average_score_counts_only_done_submissions(self):
+        for score in (100, 50, 50):
+            self.make_submission(score=score, status='done')
+        self.make_submission(score=0, status='pending')
+        self.make_submission(score=0, status='failed')
+        self.make_submission(user=self.other, score=0, status='done')
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.data['user']['average_score'], 66.67)
+
+    def test_average_score_is_null_without_done_submissions(self):
+        self.make_submission(score=0, status='pending')
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.data['user']['average_score'])
 
     def test_excludes_other_users_submissions(self):
         self.make_submission(user=self.other)
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.data['results'], [])
+        self.assertEqual(response.data['history']['results'], [])
 
     def test_newest_submission_comes_first(self):
         self.make_submission(score=10, created_at=self.aware(2026, 1, 1))
@@ -50,7 +72,7 @@ class ProfileViewTests(UsersTestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual([row['score'] for row in response.data['results']], [20, 10])
+        self.assertEqual([row['score'] for row in response.data['history']['results']], [20, 10])
 
     def test_same_timestamp_falls_back_to_id(self):
         first = self.make_submission(id=uuid.UUID(int=2), score=20)
@@ -58,13 +80,13 @@ class ProfileViewTests(UsersTestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual([row['score'] for row in response.data['results']], [20, 10])
+        self.assertEqual([row['score'] for row in response.data['history']['results']], [20, 10])
 
     def test_query_count_does_not_grow_with_submissions(self):
         for _ in range(5):
             self.make_submission()
 
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(3):
             self.client.get(self.url)
 
 

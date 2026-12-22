@@ -1,7 +1,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from django.db.models import Count
+from django.db.models import Avg, Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from core.paginators import HistoryPagination
 
 from .models import Submission, UserLocation
-from .serializers import ProfileSerializer
+from .serializers import SubmissionHistorySerializer, UserStatsSerializer
 
 
 def get_user_tz(user):
@@ -31,7 +31,7 @@ class ProfileView(APIView):
 
     def get(self, request):
 
-        submissions = Submission.objects.filter(user = request.user).select_related('problem', 'user').order_by('-created_at', '-id')
+        submissions = Submission.objects.filter(user = request.user).select_related('problem').order_by('-created_at', '-id')
 
         paginator = HistoryPagination()
 
@@ -41,9 +41,14 @@ class ProfileView(APIView):
             view=self
         )
 
-        data = ProfileSerializer(page, many=True).data
+        average_score = submissions.filter(status='done').aggregate(avg=Avg('score'))['avg']
 
-        return paginator.get_paginated_response(data)
+        data = SubmissionHistorySerializer(page, many=True).data
+
+        return Response({
+            'user': UserStatsSerializer(request.user, context={'average_score': average_score}).data,
+            'history': paginator.get_paginated_response(data).data
+        })
     
 MIN_YEAR = 2026
 
