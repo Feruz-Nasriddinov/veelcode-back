@@ -101,7 +101,7 @@ class SubmitView(APIView):
         try:
             evaluate_tasks.apply_async(
                 args=[submission.id, serializer.validated_data],
-                time_limit = problem.time_required + 20,
+                time_limit = problem.time_required + 20,#NOTE: This part is incomplete and should not be shipped to prod with users unless tested!
                 soft_time_limit = problem.time_required + 10,
             )
         except OperationalError:
