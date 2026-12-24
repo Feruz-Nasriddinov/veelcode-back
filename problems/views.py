@@ -7,7 +7,6 @@ from django.utils import timezone
 from kombu.exceptions import OperationalError
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView, get_object_or_404
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -29,7 +28,6 @@ from .tasks import evaluate_tasks
 
 
 class ProblemListView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'send-problems'
 
     def get(self, request):
@@ -49,7 +47,6 @@ class ProblemListView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 class ProblemDetailView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'send-content'
 
     def get(self, request, problem_id):
@@ -67,7 +64,6 @@ class ProblemDetailView(APIView):
         return Response(serializer.data)
 
 class SubmitView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'submit'
 
     def post(self, request, problem_id):
@@ -117,7 +113,6 @@ class SubmitView(APIView):
 
 class SubmissionDetailView(RetrieveAPIView):
     serializer_class = SubmissionSerializer
-    permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'submit-details'
     lookup_field = 'id'
@@ -128,7 +123,6 @@ class SubmissionDetailView(RetrieveAPIView):
 
 class SubmissionHistoryView(ListAPIView):
     serializer_class = SubmissionSerializer
-    permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'history'
     pagination_class = HistoryPagination
@@ -137,7 +131,6 @@ class SubmissionHistoryView(ListAPIView):
         return Submission.objects.filter(user = self.request.user).select_related('problem').order_by('-created_at', '-id')
 
 class CommentView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'comment'
 
     def get_throttles(self):
@@ -170,7 +163,6 @@ class CommentView(APIView):
         return Response(ReadCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
 class CommentPatchView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'comment'
 
     def patch(self, request, comment_id):
@@ -186,7 +178,6 @@ class CommentPatchView(APIView):
         return Response(ReadCommentSerializer(comment).data, status=status.HTTP_200_OK)
 
 class CommentDeleteView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'comment'
 
     def delete(self, request, comment_id):
@@ -197,7 +188,6 @@ class CommentDeleteView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 class LikeView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'like'
 
     def post(self, request, comment_id):
@@ -217,7 +207,6 @@ class LikeView(APIView):
         return Response({'liked': True, 'like_count': comment.like_count}, status=status.HTTP_200_OK)
 
 class UnlikeView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'unlike'
 
     def delete(self, request, comment_id):

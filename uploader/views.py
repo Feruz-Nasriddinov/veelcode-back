@@ -1,6 +1,5 @@
 from rest_framework import generics, status
 from rest_framework.generics import get_object_or_404
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -19,7 +18,6 @@ from .services import add_problem_files
 
 
 class UploadProblemView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'upload-problem'
 
     def post(self, request):
@@ -31,7 +29,6 @@ class UploadProblemView(APIView):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 class UploadProblemDetailView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'upload-files'
 
     def post(self, request, problem_id):
@@ -49,7 +46,6 @@ class UploadProblemDetailView(APIView):
         return Response(ProblemFileUploadSerializer(files, many=True).data, status=status.HTTP_201_CREATED)
 
 class UpdateUploadedProblemView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'update-problem'
 
     def post(self, request, problem_file_id):
@@ -64,7 +60,6 @@ class UpdateUploadedProblemView(APIView):
 
 class UpdatesHistoryView(generics.ListAPIView):
     serializer_class = UpdateProblemReadSerializer
-    permission_classes = [IsAuthenticated]
     pagination_class = HistoryPagination
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'updates-history'

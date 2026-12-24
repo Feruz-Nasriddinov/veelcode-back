@@ -8,7 +8,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.debug import sensitive_post_parameters
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -129,7 +129,6 @@ class SocialLoginView(PublicAPIView):
 
 @method_decorator(sensitive_post_parameters('code'), name='dispatch')
 class SocialConnectView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'auth-social'
     provider = None
 
@@ -199,8 +198,6 @@ class LogoutView(PublicAPIView):
 
 
 class MeView(APIView):
-    permission_classes = [IsAuthenticated]
-
     def get(self, request):
         return Response(PublicUserSerializer(request.user).data)
 

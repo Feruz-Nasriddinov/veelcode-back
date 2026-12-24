@@ -5,7 +5,6 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.generics import get_object_or_404
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -21,7 +20,6 @@ def user_today(user):
 
 
 class DailyTaskView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'daily-task'
 
     def get(self, request, day):
@@ -41,7 +39,6 @@ class DailyTaskView(APIView):
 
 
 class DailyTaskAnswerView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'daily-task'
 
     def post(self, request, question_id):

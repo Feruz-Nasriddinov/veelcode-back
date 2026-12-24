@@ -4,7 +4,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.db.models import Avg, Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -26,7 +25,6 @@ def get_user_tz(user):
         return ZoneInfo("UTC")
 
 class ProfileView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'profile'
 
     def get(self, request):
@@ -53,7 +51,6 @@ class ProfileView(APIView):
 MIN_YEAR = 2026
 
 class ActivityView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = 'activity-track'
 
     def get(self, request):
