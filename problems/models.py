@@ -1,4 +1,4 @@
-import uuid
+from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
@@ -42,7 +42,7 @@ class Problem(models.Model):
     
     id = models.UUIDField(
         primary_key=True,
-        default=uuid.uuid4,
+        default=uuid4,
         editable=True
     )
     title = models.CharField(max_length=300)
@@ -78,10 +78,21 @@ class Problem(models.Model):
     def __str__(self):
         return f"{self.title}-{self.difficulty}"
 
+class PullRequest(models.Model):
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid4,
+        editable=True
+    )
+    pr_set = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='pull_requests')
+    title = models.CharField(max_length=255)
+    description = models.TextField()#description for prs is the comment given by the author of the pr
+    is_mergeable = models.BooleanField(default=False)
+
 class ProblemFile(models.Model):
     id = models.UUIDField(
         primary_key=True,
-        default=uuid.uuid4,
+        default=uuid4,
         editable=True
     )
     problem = models.ForeignKey(
@@ -107,7 +118,7 @@ class ProblemFile(models.Model):
 class UpdateProblem(models.Model):
     id = models.UUIDField(
         primary_key=True,
-        default=uuid.uuid4,
+        default=uuid4,
         editable=True
     )
     STATUS_CHOICES = [
@@ -129,7 +140,7 @@ class UpdateProblem(models.Model):
 class Comment(models.Model):
     id = models.UUIDField(
         primary_key=True,
-        default=uuid.uuid4,
+        default=uuid4,
         editable=True
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
