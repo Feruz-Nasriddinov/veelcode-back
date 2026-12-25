@@ -64,7 +64,8 @@ class Problem(models.Model):
     source = models.CharField(max_length=255, blank=True, null=True)#mostly open source github repos/links
     version = models.PositiveIntegerField(default=1)
     rejected_at = models.DateTimeField(null=True, blank=True)
-
+    is_code_review = models.BooleanField(default=False)
+    #TODO: add dummy code review tasks to seed.py and seed the db
     def save(self, *args, **kwargs):
         if self.status != 'rejected':
             self.rejected_at = None
@@ -86,7 +87,7 @@ class PullRequest(models.Model):
     )
     pr_set = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='pull_requests')
     title = models.CharField(max_length=255)
-    description = models.TextField()#description for prs is the comment given by the author of the pr
+    description = models.TextField()#NOTE: description for prs is the comment given by the author of the pr meaning sometimes these can be empty too (from real life experience...)
     is_mergeable = models.BooleanField(default=False)
 
 class ProblemFile(models.Model):
@@ -100,8 +101,17 @@ class ProblemFile(models.Model):
         on_delete=models.CASCADE,
         related_name='files'
     )
+    pull_request = models.ForeignKey(
+        PullRequest,
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True,
+        related_name='pr_files'
+    )
     directory = models.CharField(max_length=255)
     content = models.TextField()
+    is_new = models.BooleanField(default=False, blank=True, null=True)
+    is_modified = models.BooleanField(default=False, blank=True, null=True)
     is_hidden = models.BooleanField(default=False)
 
     class Meta:
