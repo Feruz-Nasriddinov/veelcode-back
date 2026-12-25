@@ -49,11 +49,13 @@ class Problem(models.Model):
     description = models.CharField(max_length=500)
     difficulty = models.CharField(choices=DIFFICULTY_CHOICES, max_length=6)
     time_required = models.IntegerField(default=0)
+    '''this field is not how much time the user is expected to solve the problem ->
+    it is how much time is required for the problem to be finish being tested in a container'''
     status = models.CharField(choices=STATUS_CHOICES, max_length=8, default='pending')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    #when building the auth, deletion of accounts
-    #should be impossible and only the name and the email should be removed                                                                        
-    #while this field points to something real
+    '''when building the auth, deletion of accounts ->
+    should be impossible and only the name and the email should be removed ->                                                                
+    while this field points to something real'''
     created_at = models.DateTimeField(auto_now_add=True)
     field = models.CharField(choices=FIELD_CHOICES, max_length=8)
     language = models.CharField(choices=LANGUAGE_CHOICES, max_length=10)
