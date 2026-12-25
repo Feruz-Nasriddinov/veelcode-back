@@ -54,7 +54,7 @@ class ProblemDetailView(APIView):
         visible_files = Prefetch('files', queryset=ProblemFile.objects.filter(is_hidden=False))
 
         problem = get_object_or_404(
-            Problem.objects.prefetch_related(visible_files).annotate(comment_count=Count('comments')),
+            Problem.objects.prefetch_related(visible_files, 'pull_requests').annotate(comment_count=Count('comments')),
             id=problem_id,
             status='accepted',
         )
@@ -72,6 +72,10 @@ class SubmitView(APIView):
 
         if problem.status != 'accepted':
             return Response({'message': 'Cannot submit on pending and rejected problems'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if problem.is_code_review:
+            #TODO: add the checking logic
+            ...
 
         serializer = SubmissionFilesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
