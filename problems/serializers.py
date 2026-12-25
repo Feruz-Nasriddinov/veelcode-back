@@ -5,8 +5,12 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
-from .models import Comment, Problem, ProblemFile, UpdateProblem
+from .models import Comment, Problem, ProblemFile, UpdateProblem, PullRequest
 
+class PRSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PullRequest
+        fields = ['id', 'title', 'description']
 
 class CommentAuthorSerializer(serializers.ModelSerializer):
     class Meta:
@@ -30,7 +34,7 @@ class WriteAndPatchCommentSerializer(serializers.ModelSerializer):
 class ProblemFileSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProblemFile
-        fields = ['id', 'directory', 'content']
+        fields = ['id', 'directory', 'content', 'is_new', 'is_modified']
         read_only_fields = ['id']
 
 class ProblemFileUploadSerializer(ProblemFileSerializer):
@@ -86,18 +90,19 @@ class ProblemFilesUploadSerializer(serializers.Serializer):
 
         return cleaned
 
-class ProblemWithFilesSerializer(serializers.ModelSerializer):
+class ProblemWithFilesAndPullRequestsSerializer(serializers.ModelSerializer):
     files = ProblemFileSerializer(many=True, read_only=True)
+    pull_requests = PRSerializer(many=True, read_only = True)
     comment_count = serializers.IntegerField(read_only = True)
 
     class Meta:
         model = Problem
-        fields = ['id', 'title', 'description', 'files', 'difficulty', 'field', 'language', 'framework', 'comment_count', 'source']
+        fields = ['id', 'title', 'description', 'pull_requests', 'files', 'difficulty', 'field', 'language', 'framework', 'comment_count', 'source']
 
 class ProblemSerializer(serializers.ModelSerializer):
     class Meta:
         model = Problem
-        fields = ['id', 'title', 'description', 'difficulty', 'field', 'language', 'framework', 'source']#time_required is not included because uploaded problems should be checked and run by admins and recorded
+        fields = ['id', 'title', 'description', 'difficulty', 'field', 'language', 'is_code_review', 'framework', 'source']#time_required is not included because uploaded problems should be checked and run by admins and recorded
         read_only_fields = ['id']
 
 class UpdateProblemSerializer(serializers.ModelSerializer):
