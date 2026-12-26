@@ -18,7 +18,7 @@ from users.serializers import SubmissionSerializer
 from .models import Comment, Like, Problem, ProblemFile
 from .serializers import (
     ProblemSerializer,
-    ProblemWithFilesSerializer,
+    ProblemWithFilesAndPullRequestsSerializer,
     ReadCommentSerializer,
     SubmissionFilesSerializer,
     WriteAndPatchCommentSerializer,
@@ -59,7 +59,7 @@ class ProblemDetailView(APIView):
             status='accepted',
         )
 
-        serializer = ProblemWithFilesSerializer(problem)
+        serializer = ProblemWithFilesAndPullRequestsSerializer(problem)
 
         return Response(serializer.data)
 

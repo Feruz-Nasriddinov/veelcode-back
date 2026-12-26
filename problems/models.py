@@ -50,7 +50,7 @@ class Problem(models.Model):
     difficulty = models.CharField(choices=DIFFICULTY_CHOICES, max_length=6)
     time_required = models.IntegerField(default=0)
     '''this field is not how much time the user is expected to solve the problem ->
-    it is how much time is required for the problem to be finish being tested in a container'''
+    it is how much time is required for the problem to finish being tested in a container'''
     status = models.CharField(choices=STATUS_CHOICES, max_length=8, default='pending')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     '''when building the auth, deletion of accounts ->
