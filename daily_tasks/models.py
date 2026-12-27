@@ -16,7 +16,7 @@ class Question(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     domain = models.CharField(choices=DOMAIN_CHOICES, max_length=8)
     text = models.CharField(max_length=255)
@@ -34,7 +34,7 @@ class Choice(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='choices')
     text = models.CharField(max_length=255)
@@ -57,7 +57,7 @@ class DailyTaskAnswer(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='daily_task_answers')
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='answers')

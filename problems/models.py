@@ -43,7 +43,7 @@ class Problem(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     title = models.CharField(max_length=300)
     description = models.CharField(max_length=500)
@@ -83,7 +83,7 @@ class PullRequest(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     pr_set = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='pull_requests')
     title = models.CharField(max_length=255)
@@ -94,7 +94,7 @@ class ProblemFile(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     problem = models.ForeignKey(
         Problem,
@@ -129,7 +129,7 @@ class UpdateProblem(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     STATUS_CHOICES = [
             ('pending', 'pending'),
@@ -151,7 +151,7 @@ class Comment(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
-        editable=True
+        editable=False
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='comments')
