@@ -21,7 +21,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Submission
-        fields = ['id', 'score', 'problem', 'problem_version', 'status', 'created_at']
+        fields = ['id', 'problem_score', 'code_review_score', 'problem', 'problem_version', 'status', 'created_at']
 
 class SubmissionHistorySerializer(serializers.ModelSerializer):
     language = serializers.CharField(source = 'problem.language', read_only=True)
