@@ -17,12 +17,12 @@ from users.serializers import SubmissionSerializer
 
 from .models import Comment, Like, Problem, ProblemFile
 from .serializers import (
+    PRAnswerSerializer,
     ProblemSerializer,
     ProblemWithFilesAndPullRequestsSerializer,
     ReadCommentSerializer,
     SubmissionFilesSerializer,
     WriteAndPatchCommentSerializer,
-    PRAnswerSerializer
 )
 from .services.comments import comments_for_viewer
 from .tasks import evaluate_tasks
