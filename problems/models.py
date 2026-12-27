@@ -111,7 +111,7 @@ class ProblemFile(models.Model):
     directory = models.CharField(max_length=255)
     content = models.TextField()
     is_new = models.BooleanField(default=False, blank=True, null=True)
-    is_modified = models.BooleanField(default=False, blank=True, null=True)
+    is_modified = models.BooleanField(default=False, blank=True, null=True)#NOTE: this field is for identifyng which files have been changed, the reason there can be False too is some other unchanged files could be useful too while analyzing the changes
     is_hidden = models.BooleanField(default=False)
 
     class Meta:

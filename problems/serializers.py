@@ -13,6 +13,10 @@ class PRSerializer(serializers.ModelSerializer):
         model = PullRequest
         fields = ['id', 'title', 'description']
 
+class PRAnswerSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    is_mergeable = serializers.BooleanField()
+
 class CommentAuthorSerializer(serializers.ModelSerializer):
     class Meta:
         model = get_user_model()

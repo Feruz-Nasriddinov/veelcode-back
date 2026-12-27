@@ -22,6 +22,7 @@ from .serializers import (
     ReadCommentSerializer,
     SubmissionFilesSerializer,
     WriteAndPatchCommentSerializer,
+    PRAnswerSerializer
 )
 from .services.comments import comments_for_viewer
 from .tasks import evaluate_tasks
@@ -68,16 +69,41 @@ class SubmitView(APIView):
 
     def post(self, request, problem_id):
 
-        problem = get_object_or_404(Problem, id = problem_id)
+        problem = get_object_or_404(Problem.objects.prefetch_related('pull_requests'), id = problem_id)
 
         if problem.status != 'accepted':
             return Response({'message': 'Cannot submit on pending and rejected problems'}, status=status.HTTP_400_BAD_REQUEST)
 
         if problem.is_code_review:
-            #TODO: add the checking logic
-            ...
+            serializer = PRAnswerSerializer(data=request.data.get('code_review'), many=True)
+            serializer.is_valid(raise_exception=True)
+            answers = serializer.validated_data
 
-        serializer = SubmissionFilesSerializer(data=request.data)
+            pull_requests = problem.pull_requests.all()
+            answers_by_id = {a['id']: a['is_mergeable'] for a in answers}
+            expected_ids = {pr.id for pr in pull_requests}
+
+            if len(answers) != len(pull_requests) or set(answers_by_id) != expected_ids:
+                return Response({'message': 'Answer each pull request exactly once'}, status=status.HTTP_400_BAD_REQUEST)
+
+            correct_num = sum(answers_by_id[pr.id] == pr.is_mergeable for pr in pull_requests)
+
+            with transaction.atomic():
+                submission = Submission.objects.create(
+                    user=request.user,
+                    problem=problem,
+                    problem_score=None,
+                    code_review_score=correct_num,#NOTE: the score should be displayed as 2/3 or something like this depending on how many prs are in a ticket not as a percentage
+                    problem_version=problem.version,
+                    status='done',
+                )
+                Problem.objects.filter(id=problem.id).update(
+                    submission_count=F('submission_count') + 1
+                )
+
+            return Response(SubmissionSerializer(submission).data, status=status.HTTP_201_CREATED)
+
+        serializer = SubmissionFilesSerializer(data=request.data['files'])#NOTE: client request's json form should change and send 2 keys with each containing dicts
         serializer.is_valid(raise_exception=True)
 
         recent_pending = Submission.objects.filter(
