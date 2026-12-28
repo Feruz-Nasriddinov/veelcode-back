@@ -85,7 +85,7 @@ class PullRequest(models.Model):
         default=uuid4,
         editable=False
     )
-    pr_set = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='pull_requests')
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='pull_requests')
     title = models.CharField(max_length=255)
     description = models.TextField()#NOTE: description for prs is the comment given by the author of the pr meaning sometimes these can be empty too (from real life experience...)
     is_mergeable = models.BooleanField(default=False)
