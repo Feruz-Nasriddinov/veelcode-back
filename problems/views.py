@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import timedelta
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from core.paginators import CommentPagination, HistoryPagination, TicketPaginati
 from users.models import Submission
 from users.serializers import SubmissionSerializer
 
-from .models import Comment, Like, Ticket, TicketFile
+from .models import Comment, Like, PullRequest, Ticket, TicketFile
 from .serializers import (
     PRAnswerSerializer,
     ReadCommentSerializer,
@@ -52,10 +53,18 @@ class TicketDetailView(APIView):
 
     def get(self, request, ticket_id):
 
-        visible_files = Prefetch('files', queryset=TicketFile.objects.filter(is_hidden=False))
+        visible_files = TicketFile.objects.filter(is_hidden=False)
 
         ticket = get_object_or_404(
-            Ticket.objects.prefetch_related(visible_files, 'pull_requests').annotate(comment_count=Count('comments')),
+            Ticket.objects.prefetch_related(
+                Prefetch('files', queryset=visible_files),
+                Prefetch(
+                    'pull_requests',
+                    queryset=PullRequest.objects.prefetch_related(
+                        Prefetch('pr_files', queryset=visible_files)
+                    ),
+                ),
+            ).annotate(comment_count=Count('comments')),
             id=ticket_id,
             status='accepted',
         )
@@ -73,6 +82,9 @@ class SubmitView(APIView):
 
         if ticket.status != 'accepted':
             return Response({'message': 'Cannot submit on pending and rejected tickets'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not isinstance(request.data, Mapping):
+            return Response({'message': 'Request body must be an object'}, status=status.HTTP_400_BAD_REQUEST)
 
         if ticket.is_code_review:
             serializer = PRAnswerSerializer(data=request.data.get('code_review'), many=True)
@@ -103,7 +115,7 @@ class SubmitView(APIView):
 
             return Response(SubmissionSerializer(submission).data, status=status.HTTP_201_CREATED)
 
-        serializer = SubmissionFilesSerializer(data=request.data['files'])#NOTE: client request's json form should change and send 2 keys with each containing dicts
+        serializer = SubmissionFilesSerializer(data=request.data.get('files'))#NOTE: client request's json form should change and send 2 keys with each containing dicts
         serializer.is_valid(raise_exception=True)
 
         recent_pending = Submission.objects.filter(
