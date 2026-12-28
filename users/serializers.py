@@ -30,4 +30,4 @@ class SubmissionHistorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Submission
-        fields = ['id', 'language', 'framework', 'difficulty', 'ticket_score', 'created_at']
+        fields = ['id', 'language', 'framework', 'difficulty', 'ticket_score', 'created_at', 'code_review_score']
