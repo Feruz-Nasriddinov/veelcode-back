@@ -4,14 +4,15 @@ from django.db import transaction
 from django.db.models import F, Sum
 from django.db.models.functions import Length
 from rest_framework import serializers
+from rest_framework.generics import get_object_or_404
 
 from problems.models import Ticket, TicketFile, UpdateTicket
 from problems.serializers import path_collisions, printable
 
 
 @transaction.atomic
-def add_ticket_files(ticket, files):
-    ticket = Ticket.objects.select_for_update().get(id=ticket.id)
+def add_ticket_files(ticket_id, files):
+    ticket = get_object_or_404(Ticket, id=ticket_id)
     stored = dict(ticket.files.values_list('directory', Length('content')))
 
     if len(stored) + len(files) > settings.TICKET_MAX_FILES:

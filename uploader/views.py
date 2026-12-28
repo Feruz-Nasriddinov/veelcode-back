@@ -41,7 +41,7 @@ class UploadTicketDetailView(APIView):
         serializer = TicketFilesUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        files = add_ticket_files(ticket, serializer.validated_data)
+        files = add_ticket_files(ticket.id, serializer.validated_data)
 
         return Response(TicketFileUploadSerializer(files, many=True).data, status=status.HTTP_201_CREATED)
 
