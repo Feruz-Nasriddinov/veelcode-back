@@ -3,7 +3,7 @@ import unittest
 
 from django.test import TestCase
 
-from .base import ProblemsTestCase
+from .base import TicketsTestCase
 
 
 def docker_tests_enabled():
@@ -13,14 +13,14 @@ def docker_tests_enabled():
 DOCKER_SKIP_REASON = 'Needs a Docker daemon and the evaluator images; set RUN_DOCKER_TESTS=1.'
 
 
-class LiveDockerTestCase(ProblemsTestCase):
-    def evaluate(self, files, hidden, time_required=60, **problem_fields):
+class LiveDockerTestCase(TicketsTestCase):
+    def evaluate(self, files, hidden, time_required=60, **ticket_fields):
         from problems.services.evaluators import evaluate
 
-        problem = self.make_problem_with_hidden_tests(
-            hidden, time_required=time_required, **problem_fields
+        ticket = self.make_ticket_with_hidden_tests(
+            hidden, time_required=time_required, **ticket_fields
         )
-        return evaluate(files, problem.id)
+        return evaluate(files, ticket.id)
 
     def leftovers(self):
         import docker

@@ -29,7 +29,7 @@ class ProfileView(APIView):
 
     def get(self, request):
 
-        submissions = Submission.objects.filter(user = request.user).select_related('problem').order_by('-created_at', '-id')
+        submissions = Submission.objects.filter(user = request.user).select_related('ticket').order_by('-created_at', '-id')
 
         paginator = HistoryPagination()
 
@@ -39,7 +39,7 @@ class ProfileView(APIView):
             view=self
         )
 
-        average_score = submissions.filter(status='done').aggregate(avg=Avg('score'))['avg']
+        average_score = submissions.filter(status='done').aggregate(avg=Avg('ticket_score'))['avg']
 
         data = SubmissionHistorySerializer(page, many=True).data
 

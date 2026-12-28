@@ -168,10 +168,10 @@ SUBMISSION_MAX_PENDING_PER_USER = 2
 SUBMISSION_MAX_PENDING_GLOBAL = 20
 SUBMISSION_PENDING_WINDOW_SECONDS = 600
 
-PROBLEM_MAX_FILES = 200
-PROBLEM_FILE_MAX_CHARS = 256 * 1024
-PROBLEM_MAX_TOTAL_CHARS = 1024 * 1024
-REJECTED_PROBLEM_COMMENTS_KEEP_DAYS = 30
+TICKET_MAX_FILES = 200
+TICKET_FILE_MAX_CHARS = 256 * 1024
+TICKET_MAX_TOTAL_CHARS = 1024 * 1024
+REJECTED_TICKET_COMMENTS_KEEP_DAYS = 30
 
 REQUEST_MAX_BYTES = 8 * 1024 * 1024
 
@@ -212,8 +212,8 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'authentication.tasks.flush_expired_tokens',
         'schedule': 86400,
     },
-    'delete-rejected-problem-comments': {
-        'task': 'problems.tasks.delete_rejected_problem_comments',
+    'delete-rejected-ticket-comments': {
+        'task': 'problems.tasks.delete_rejected_ticket_comments',
         'schedule': 86400,#once a day
     },
 }
@@ -232,12 +232,12 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.ScopedRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'send-problems': '20/min',
+        'send-tickets': '20/min',
         'send-content': '20/min',
         'send-score': '20/min',
         'submit': '3/min',
         'submit-details': '40/min',
-        'upload-problem': '3/min',
+        'upload-ticket': '3/min',
         'upload-files': '10/min',
         'auth-signup': '10/hour',
         'auth-login': '10/min',
@@ -250,7 +250,7 @@ REST_FRAMEWORK = {
         'unlike': '40/min',
         'profile': '20/min',
         'activity-track': '20/min',
-        'update-problem': '10/min',
+        'update-ticket': '10/min',
         'auth-state': '20/min',
         'updates-history': '20/min',
         'daily-task': '5/min',

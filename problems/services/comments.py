@@ -15,9 +15,9 @@ def comments_for_viewer(user):
     )
 
 
-def delete_rejected_problem_comments():
-    cutoff = timezone.now() - timedelta(days=settings.REJECTED_PROBLEM_COMMENTS_KEEP_DAYS)
+def delete_rejected_ticket_comments():
+    cutoff = timezone.now() - timedelta(days=settings.REJECTED_TICKET_COMMENTS_KEEP_DAYS)
     _, deleted = Comment.objects.filter(
-        problem__status='rejected', problem__rejected_at__lte=cutoff
+        ticket__status='rejected', ticket__rejected_at__lte=cutoff
     ).delete()
     return deleted.get('problems.Comment', 0)

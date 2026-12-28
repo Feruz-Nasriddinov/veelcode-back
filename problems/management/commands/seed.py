@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from daily_tasks.models import Choice, Question
-from problems.models import Comment, Like, Problem, ProblemFile, UpdateProblem
+from problems.models import Comment, Like, Ticket, TicketFile, UpdateTicket
 from users.models import SocialAccount, Submission, User, UserLocation
 
 TIMEZONES = [
@@ -944,7 +944,7 @@ COMPOSE_HIDDEN = {
     ),
 }
 
-PROBLEMS = [
+TICKETS = [
     {
         'title': 'Login endpoint returns 500 on wrong password',
         'description': 'The login view crashes instead of returning 401 when the password is wrong. Fix it so bad credentials get a clean 401 and incomplete requests get a 400.',
@@ -1100,7 +1100,7 @@ COMMENTS = [
     'This is exactly the bug we had in production last month.',
     'Solved it, but my first attempt broke another endpoint.',
     'Good practice for interviews.',
-    'Would love a follow-up problem on this topic.',
+    'Would love a follow-up ticket on this topic.',
     'The difficulty label feels right.',
 ]
 
@@ -1182,7 +1182,7 @@ DAILY_DAYS_AFTER = 30
 
 
 class Command(BaseCommand):
-    help = 'Fill the database with dummy users, social accounts, problems, update requests, comments, likes, submissions and daily questions. Safe to run more than once.'
+    help = 'Fill the database with dummy users, social accounts, tickets, update requests, comments, likes, submissions and daily questions. Safe to run more than once.'
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -1195,17 +1195,17 @@ class Command(BaseCommand):
         with transaction.atomic():
             users = self.seed_users(rng, password)
             self.seed_social_accounts(users)
-            problems = self.seed_problems(users)
-            self.seed_updates(rng, problems)
-            self.seed_comments(rng, users, problems)
-            self.seed_submissions(rng, users, Problem.objects.filter(status='accepted'))
+            tickets = self.seed_tickets(users)
+            self.seed_updates(rng, tickets)
+            self.seed_comments(rng, users, tickets)
+            self.seed_submissions(rng, users, Ticket.objects.filter(status='accepted'))
             self.seed_daily_questions()
 
         self.stdout.write(self.style.SUCCESS(
-            f'Done. users={User.objects.count()} problems={Problem.objects.count()} '
-            f'files={ProblemFile.objects.count()} comments={Comment.objects.count()} '
+            f'Done. users={User.objects.count()} tickets={Ticket.objects.count()} '
+            f'files={TicketFile.objects.count()} comments={Comment.objects.count()} '
             f'likes={Like.objects.count()} submissions={Submission.objects.count()} '
-            f'updates={UpdateProblem.objects.count()} social_accounts={SocialAccount.objects.count()} '
+            f'updates={UpdateTicket.objects.count()} social_accounts={SocialAccount.objects.count()} '
             f'daily_questions={Question.objects.count()}'
         ))
 
@@ -1227,51 +1227,51 @@ class Command(BaseCommand):
                 defaults={'user': user},
             )
 
-    def seed_problems(self, users):
-        problems = []
-        for i, spec in enumerate(PROBLEMS):
+    def seed_tickets(self, users):
+        tickets = []
+        for i, spec in enumerate(TICKETS):
             data = {k: v for k, v in spec.items() if k not in ('files', 'hidden', 'time_required')}
             data['time_required'] = spec.get('time_required', TIME_REQUIRED[spec['difficulty']])
-            problem = Problem.objects.filter(title=data['title']).first()
-            if problem is None:
-                status = 'pending' if i == len(PROBLEMS) - 1 else 'accepted'
-                problem = Problem.objects.create(**data, status=status, created_by=users[i % len(users)])
+            ticket = Ticket.objects.filter(title=data['title']).first()
+            if ticket is None:
+                status = 'pending' if i == len(TICKETS) - 1 else 'accepted'
+                ticket = Ticket.objects.create(**data, status=status, created_by=users[i % len(users)])
             else:
-                Problem.objects.filter(pk=problem.pk).update(**data)
-                problem.files.all().delete()
-            ProblemFile.objects.bulk_create(
-                [ProblemFile(problem=problem, directory=d, content=c) for d, c in spec['files'].items()]
-                + [ProblemFile(problem=problem, directory=d, content=c, is_hidden=True) for d, c in spec['hidden'].items()]
+                Ticket.objects.filter(pk=ticket.pk).update(**data)
+                ticket.files.all().delete()
+            TicketFile.objects.bulk_create(
+                [TicketFile(ticket=ticket, directory=d, content=c) for d, c in spec['files'].items()]
+                + [TicketFile(ticket=ticket, directory=d, content=c, is_hidden=True) for d, c in spec['hidden'].items()]
             )
-            problems.append(problem)
-        return problems
+            tickets.append(ticket)
+        return tickets
 
-    def seed_updates(self, rng, problems):
-        for problem in problems:
-            readme = problem.files.get(directory='README.md')
+    def seed_updates(self, rng, tickets):
+        for ticket in tickets:
+            readme = ticket.files.get(directory='README.md')
             for _ in range(rng.randint(0, 2)):
                 title = rng.choice(UPDATE_TITLES)
-                UpdateProblem.objects.create(
+                UpdateTicket.objects.create(
                     title=title,
-                    problem=problem,
-                    problem_file=readme,
+                    ticket=ticket,
+                    ticket_file=readme,
                     new_content=f'{readme.content}\n{title}.\n',
                     status=rng.choice(['pending', 'accepted', 'rejected']),
                 )
 
-    def seed_comments(self, rng, users, problems):
-        for problem in problems:
-            if problem.comments.filter(user__in=users).exists():
+    def seed_comments(self, rng, users, tickets):
+        for ticket in tickets:
+            if ticket.comments.filter(user__in=users).exists():
                 continue
             for author in rng.sample(users, rng.randint(1, 4)):
-                comment = Comment.objects.create(user=author, problem=problem, text=rng.choice(COMMENTS))
+                comment = Comment.objects.create(user=author, ticket=ticket, text=rng.choice(COMMENTS))
                 likers = rng.sample([u for u in users if u != author], rng.randint(0, 5))
                 Like.objects.bulk_create([Like(user=u, comment=comment) for u in likers])
                 comment.like_count = len(likers)
                 comment.save(update_fields=['like_count'])
 
-    def seed_submissions(self, rng, users, problems):
-        problems = list(problems)
+    def seed_submissions(self, rng, users, tickets):
+        tickets = list(tickets)
         now = timezone.now()
         for user in users:
             if user.submissions.exists():
@@ -1280,9 +1280,9 @@ class Command(BaseCommand):
                 status = rng.choices(['done', 'failed', 'pending'], weights=[80, 15, 5])[0]
                 submission = Submission.objects.create(
                     user=user,
-                    problem=rng.choice(problems),
+                    ticket=rng.choice(tickets),
                     status=status,
-                    score=rng.choice([0, 25, 50, 75, 100]) if status == 'done' else 0,
+                    ticket_score=rng.choice([0, 25, 50, 75, 100]) if status == 'done' else 0,
                     error_message='Container timed out' if status == 'failed' else None,
                 )
                 created_at = now - timedelta(days=rng.randint(0, 364), hours=rng.randint(0, 23))

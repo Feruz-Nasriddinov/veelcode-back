@@ -10,7 +10,7 @@ class OriginSecretMiddlewareTests(SimpleTestCase):
         self.middleware = OriginSecretMiddleware(lambda request: HttpResponse(status=200))
 
     def get(self, headers=None):
-        return self.middleware(RequestFactory().get('/api/problems/', headers=headers))
+        return self.middleware(RequestFactory().get('/api/tickets/', headers=headers))
 
     def test_middleware_is_installed_first(self):
         self.assertEqual(settings.MIDDLEWARE[0], 'config.middleware.OriginSecretMiddleware')

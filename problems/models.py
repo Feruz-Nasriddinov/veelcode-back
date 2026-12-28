@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 
-class Problem(models.Model):
+class Ticket(models.Model):
     DIFFICULTY_CHOICES = [
         ('easy', 'easy'),
         ('medium', 'medium'),
@@ -49,8 +49,8 @@ class Problem(models.Model):
     description = models.CharField(max_length=500)
     difficulty = models.CharField(choices=DIFFICULTY_CHOICES, max_length=6)
     time_required = models.IntegerField(default=0)
-    '''this field is not how much time the user is expected to solve the problem ->
-    it is how much time is required for the problem to finish being tested in a container'''
+    '''this field is not how much time the user is expected to solve the ticket ->
+    it is how much time is required for the ticket to finish being tested in a container'''
     status = models.CharField(choices=STATUS_CHOICES, max_length=8, default='pending')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     '''when building the auth, deletion of accounts ->
@@ -85,19 +85,19 @@ class PullRequest(models.Model):
         default=uuid4,
         editable=False
     )
-    pr_set = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='pull_requests')
+    pr_set = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='pull_requests')
     title = models.CharField(max_length=255)
     description = models.TextField()#NOTE: description for prs is the comment given by the author of the pr meaning sometimes these can be empty too (from real life experience...)
     is_mergeable = models.BooleanField(default=False)
 
-class ProblemFile(models.Model):
+class TicketFile(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
         editable=False
     )
-    problem = models.ForeignKey(
-        Problem,
+    ticket = models.ForeignKey(
+        Ticket,
         on_delete=models.CASCADE,
         related_name='files'
     )
@@ -117,15 +117,15 @@ class ProblemFile(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields = ['problem', 'directory'],
-                name = 'unique_problem_file_path'
+                fields = ['ticket', 'directory'],
+                name = 'unique_ticket_file_path'
             )
         ]
 
     def __str__(self):
-        return f'{self.problem.title}-{self.directory}'
+        return f'{self.ticket.title}-{self.directory}'
 
-class UpdateProblem(models.Model):
+class UpdateTicket(models.Model):
     id = models.UUIDField(
         primary_key=True,
         default=uuid4,
@@ -138,14 +138,14 @@ class UpdateProblem(models.Model):
         ]
 
     title = models.CharField(max_length=255)
-    problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
-    problem_file = models.ForeignKey(ProblemFile, on_delete=models.CASCADE)
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE)
+    ticket_file = models.ForeignKey(TicketFile, on_delete=models.CASCADE)
     new_content = models.TextField()
     status = models.CharField(choices=STATUS_CHOICES, max_length=8, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f'{self.problem.id}-{self.problem_file.directory}'
+        return f'{self.ticket.id}-{self.ticket_file.directory}'
 
 class Comment(models.Model):
     id = models.UUIDField(
@@ -154,7 +154,7 @@ class Comment(models.Model):
         editable=False
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
-    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='comments')
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='comments')
     text = models.CharField(max_length=1000)
     like_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -162,7 +162,7 @@ class Comment(models.Model):
     class Meta:
         ordering = ['-created_at', '-id']
         indexes = [
-            models.Index(fields=['problem', '-created_at'])
+            models.Index(fields=['ticket', '-created_at'])
         ]
 
     def __str__(self):

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from problems.serializers import ProblemSerializer
+from problems.serializers import TicketSerializer
 
 from .models import Submission, User
 
@@ -17,17 +17,17 @@ class UserStatsSerializer(serializers.ModelSerializer):
         return round(avg, 2) if avg is not None else None
 
 class SubmissionSerializer(serializers.ModelSerializer):
-    problem = ProblemSerializer(read_only = True)
+    ticket = TicketSerializer(read_only = True)
 
     class Meta:
         model = Submission
-        fields = ['id', 'problem_score', 'code_review_score', 'problem', 'problem_version', 'status', 'created_at']
+        fields = ['id', 'ticket_score', 'code_review_score', 'ticket', 'ticket_version', 'status', 'created_at']
 
 class SubmissionHistorySerializer(serializers.ModelSerializer):
-    language = serializers.CharField(source = 'problem.language', read_only=True)
-    framework = serializers.CharField(source = 'problem.framework', read_only=True)
-    difficulty = serializers.CharField(source = 'problem.difficulty', read_only=True)
+    language = serializers.CharField(source = 'ticket.language', read_only=True)
+    framework = serializers.CharField(source = 'ticket.framework', read_only=True)
+    difficulty = serializers.CharField(source = 'ticket.difficulty', read_only=True)
 
     class Meta:
         model = Submission
-        fields = ['id', 'language', 'framework', 'difficulty', 'score', 'created_at']
+        fields = ['id', 'language', 'framework', 'difficulty', 'ticket_score', 'created_at']

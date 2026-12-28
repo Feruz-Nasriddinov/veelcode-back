@@ -5,64 +5,64 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from core.paginators import HistoryPagination
-from problems.models import Problem, ProblemFile, UpdateProblem
+from problems.models import Ticket, TicketFile, UpdateTicket
 from problems.serializers import (
-    ProblemFilesUploadSerializer,
-    ProblemFileUploadSerializer,
-    ProblemSerializer,
-    UpdateProblemReadSerializer,
-    UpdateProblemSerializer,
+    TicketFilesUploadSerializer,
+    TicketFileUploadSerializer,
+    TicketSerializer,
+    UpdateTicketReadSerializer,
+    UpdateTicketSerializer,
 )
 
-from .services import add_problem_files
+from .services import add_ticket_files
 
 
-class UploadProblemView(APIView):
-    throttle_scope = 'upload-problem'
+class UploadTicketView(APIView):
+    throttle_scope = 'upload-ticket'
 
     def post(self, request):
-        serializer = ProblemSerializer(data = request.data)
+        serializer = TicketSerializer(data = request.data)
         serializer.is_valid(raise_exception=True)
 
         serializer.save(status='pending', created_by = request.user)
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-class UploadProblemDetailView(APIView):
+class UploadTicketDetailView(APIView):
     throttle_scope = 'upload-files'
 
-    def post(self, request, problem_id):
+    def post(self, request, ticket_id):
 
-        problem = get_object_or_404(Problem, id = problem_id, created_by = request.user)
+        ticket = get_object_or_404(Ticket, id = ticket_id, created_by = request.user)
 
-        if problem.status != 'pending':
-            return Response({"message": 'Cannot make changes to the accepted/rejected problems'}, status=status.HTTP_400_BAD_REQUEST)
+        if ticket.status != 'pending':
+            return Response({"message": 'Cannot make changes to the accepted/rejected tickets'}, status=status.HTTP_400_BAD_REQUEST)
         
-        serializer = ProblemFilesUploadSerializer(data=request.data)
+        serializer = TicketFilesUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        files = add_problem_files(problem, serializer.validated_data)
+        files = add_ticket_files(ticket, serializer.validated_data)
 
-        return Response(ProblemFileUploadSerializer(files, many=True).data, status=status.HTTP_201_CREATED)
+        return Response(TicketFileUploadSerializer(files, many=True).data, status=status.HTTP_201_CREATED)
 
-class UpdateUploadedProblemView(APIView):
-    throttle_scope = 'update-problem'
+class UpdateUploadedTicketView(APIView):
+    throttle_scope = 'update-ticket'
 
-    def post(self, request, problem_file_id):
-        problem_file = get_object_or_404(ProblemFile, id = problem_file_id, problem__created_by = request.user)
+    def post(self, request, ticket_file_id):
+        ticket_file = get_object_or_404(TicketFile, id = ticket_file_id, ticket__created_by = request.user)
 
-        serializer = UpdateProblemSerializer(data = request.data)
+        serializer = UpdateTicketSerializer(data = request.data)
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(problem = problem_file.problem, problem_file = problem_file)
+        serializer.save(ticket = ticket_file.ticket, ticket_file = ticket_file)
 
         return Response({'message': 'Updates saved'}, status=status.HTTP_201_CREATED)
 
 class UpdatesHistoryView(generics.ListAPIView):
-    serializer_class = UpdateProblemReadSerializer
+    serializer_class = UpdateTicketReadSerializer
     pagination_class = HistoryPagination
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'updates-history'
 
     def get_queryset(self):
-        return UpdateProblem.objects.filter(problem__created_by = self.request.user).select_related('problem', 'problem_file').order_by('-created_at', '-id')
+        return UpdateTicket.objects.filter(ticket__created_by = self.request.user).select_related('ticket', 'ticket_file').order_by('-created_at', '-id')

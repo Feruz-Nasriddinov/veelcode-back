@@ -4,7 +4,7 @@ from unittest.mock import patch
 from rest_framework.throttling import ScopedRateThrottle
 
 from core.constants import TEST_PASSWORD
-from problems.models import Problem, ProblemFile, UpdateProblem
+from problems.models import Ticket, TicketFile, UpdateTicket
 from uploader.views import UpdatesHistoryView
 from users.models import User
 
@@ -15,14 +15,14 @@ HISTORY_URL = '/api/uploader/history/'
 
 class UpdatesHistoryViewTests(UploaderTestCase):
     def make_update(self, author, title, **overrides):
-        problem = Problem.objects.create(
-            title=f'{title} problem', description='x', difficulty='easy',
+        ticket = Ticket.objects.create(
+            title=f'{title} ticket', description='x', difficulty='easy',
             status='pending', created_by=author,
             field='backend', language='python', framework='django',
         )
-        problem_file = ProblemFile.objects.create(problem=problem, directory='app/views.py', content='x = 1')
-        return UpdateProblem.objects.create(
-            title=title, problem=problem, problem_file=problem_file, new_content='x = 2', **overrides
+        ticket_file = TicketFile.objects.create(ticket=ticket, directory='app/views.py', content='x = 1')
+        return UpdateTicket.objects.create(
+            title=title, ticket=ticket, ticket_file=ticket_file, new_content='x = 2', **overrides
         )
 
     def test_requires_authentication(self):
@@ -32,7 +32,7 @@ class UpdatesHistoryViewTests(UploaderTestCase):
 
         self.assertEqual(response.status_code, 401)
 
-    def test_lists_only_updates_to_your_own_problems(self):
+    def test_lists_only_updates_to_your_own_tickets(self):
         mine = self.make_update(self.user, 'Mine')
         other = User.objects.create_user(
             username='other', email='other@example.com', password=TEST_PASSWORD
@@ -48,8 +48,8 @@ class UpdatesHistoryViewTests(UploaderTestCase):
         self.assertEqual(row['title'], 'Mine')
         self.assertEqual(row['status'], 'pending')
         self.assertEqual(row['created_at'], mine.created_at.isoformat().replace('+00:00', 'Z'))
-        self.assertEqual(row['problem']['id'], str(mine.problem.id))
-        self.assertEqual(row['problem_file']['id'], str(mine.problem_file.id))
+        self.assertEqual(row['ticket']['id'], str(mine.ticket.id))
+        self.assertEqual(row['ticket_file']['id'], str(mine.ticket_file.id))
 
     def test_empty_when_you_have_no_updates(self):
         response = self.client.get(HISTORY_URL)
@@ -79,7 +79,7 @@ class UpdatesHistoryViewTests(UploaderTestCase):
     def test_same_timestamp_falls_back_to_id(self):
         first = self.make_update(self.user, 'Lower id', id=uuid.UUID(int=1))
         self.make_update(self.user, 'Higher id', id=uuid.UUID(int=2))
-        UpdateProblem.objects.update(created_at=first.created_at)
+        UpdateTicket.objects.update(created_at=first.created_at)
 
         response = self.client.get(HISTORY_URL)
 

@@ -1,6 +1,6 @@
 from rest_framework.generics import get_object_or_404
 
-from problems.models import Problem
+from problems.models import Ticket
 
 from .backend import DjangoEvaluator
 from .base import ContainerInfraError, score_report
@@ -14,15 +14,15 @@ EVALUATORS = {
     ('frontend', 'next.js'): NextEvaluator,
 }
 
-def get_evaluator(problem):
-    if problem.field == 'devops':
-        return DevOpsEvaluator(problem)
-    evaluator_class = EVALUATORS.get((problem.field, problem.framework))
-    return evaluator_class(problem) if evaluator_class else None
+def get_evaluator(ticket):
+    if ticket.field == 'devops':
+        return DevOpsEvaluator(ticket)
+    evaluator_class = EVALUATORS.get((ticket.field, ticket.framework))
+    return evaluator_class(ticket) if evaluator_class else None
 
-def evaluate(files, problem_id):
-    problem = get_object_or_404(Problem, id=problem_id)
-    evaluator = get_evaluator(problem)
+def evaluate(files, ticket_id):
+    ticket = get_object_or_404(Ticket, id=ticket_id)
+    evaluator = get_evaluator(ticket)
     if evaluator is None:
         return {'percentage': 0, 'status': 'unsupported'}
     return evaluator.evaluate(files)

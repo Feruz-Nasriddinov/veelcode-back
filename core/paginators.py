@@ -1,7 +1,7 @@
 from rest_framework.pagination import PageNumberPagination
 
 
-class ProblemPagination(PageNumberPagination):
+class TicketPagination(PageNumberPagination):
     max_page_size = 250
     page_size = 100
 

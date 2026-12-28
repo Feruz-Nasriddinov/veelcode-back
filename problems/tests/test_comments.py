@@ -7,8 +7,8 @@ from django.utils import timezone
 
 from core.constants import TEST_PASSWORD
 from core.paginators import CommentPagination
-from problems.models import Comment, Like, Problem
-from problems.services.comments import delete_rejected_problem_comments
+from problems.models import Comment, Like, Ticket
+from problems.services.comments import delete_rejected_ticket_comments
 from problems.views import (
     CommentDeleteView,
     CommentPatchView,
@@ -18,10 +18,10 @@ from problems.views import (
 )
 from users.models import User
 
-from .base import ProblemsTestCase
+from .base import TicketsTestCase
 
 URLS = {
-    CommentView: '/api/problems/{problem_id}/comments/',
+    CommentView: '/api/tickets/{ticket_id}/comments/',
     CommentPatchView: '/api/comments/{comment_id}/edit/',
     CommentDeleteView: '/api/comments/{comment_id}/delete/',
     LikeView: '/api/comments/{comment_id}/like/',
@@ -29,10 +29,10 @@ URLS = {
 }
 
 
-class CommentViewTestCase(ProblemsTestCase):
+class CommentViewTestCase(TicketsTestCase):
     def setUp(self):
         super().setUp()
-        self.problem = self.make_problem()
+        self.ticket = self.make_ticket()
         self.other = User.objects.create_user(
             username='other', email='other@example.com', password=TEST_PASSWORD
         )
@@ -41,8 +41,8 @@ class CommentViewTestCase(ProblemsTestCase):
         self.client.force_authenticate(None if user is False else user or self.user)
         return getattr(self.client, method)(URLS[view].format(**kwargs), data, format='json')
 
-    def make_comment(self, user=None, text='Nice problem'):
-        return Comment.objects.create(user=user or self.user, problem=self.problem, text=text)
+    def make_comment(self, user=None, text='Nice ticket'):
+        return Comment.objects.create(user=user or self.user, ticket=self.ticket, text=text)
 
     def expected_comment(self, comment, like_count=0, liked_by_me=False, author=None):
         author = author or self.user
@@ -71,7 +71,7 @@ class CommentRoutingTests(CommentViewTestCase):
 
                 self.assertEqual(response.status_code, 404)
 
-    def test_comments_on_a_problem_that_is_not_accepted_cannot_be_edited_or_liked(self):
+    def test_comments_on_a_ticket_that_is_not_accepted_cannot_be_edited_or_liked(self):
         routes = [
             (CommentPatchView, 'patch', {'text': 'edited'}),
             (LikeView, 'post', None),
@@ -79,8 +79,8 @@ class CommentRoutingTests(CommentViewTestCase):
         ]
 
         for status in ('pending', 'rejected'):
-            problem = self.make_problem(status=status)
-            comment = Comment.objects.create(user=self.user, problem=problem, text='Nice problem', like_count=1)
+            ticket = self.make_ticket(status=status)
+            comment = Comment.objects.create(user=self.user, ticket=ticket, text='Nice ticket', like_count=1)
             Like.objects.create(user=self.user, comment=comment)
             for view, method, data in routes:
                 with self.subTest(status=status, view=view.__name__):
@@ -88,15 +88,15 @@ class CommentRoutingTests(CommentViewTestCase):
 
                     self.assertEqual(response.status_code, 404)
                     comment.refresh_from_db()
-                    self.assertEqual(comment.text, 'Nice problem')
+                    self.assertEqual(comment.text, 'Nice ticket')
                     self.assertEqual(comment.like_count, 1)
                     self.assertEqual(comment.likes.count(), 1)
 
-    def test_authors_can_delete_their_comments_on_a_problem_that_is_not_accepted(self):
+    def test_authors_can_delete_their_comments_on_a_ticket_that_is_not_accepted(self):
         for status in ('pending', 'rejected'):
             with self.subTest(status=status):
                 comment = Comment.objects.create(
-                    user=self.user, problem=self.make_problem(status=status), text='Nice problem'
+                    user=self.user, ticket=self.make_ticket(status=status), text='Nice ticket'
                 )
 
                 response = self.call(CommentDeleteView, 'delete', comment_id=comment.id)
@@ -104,9 +104,9 @@ class CommentRoutingTests(CommentViewTestCase):
                 self.assertEqual(response.status_code, 204)
                 self.assertFalse(Comment.objects.filter(id=comment.id).exists())
 
-    def test_others_cannot_delete_comments_on_a_problem_that_is_not_accepted(self):
+    def test_others_cannot_delete_comments_on_a_ticket_that_is_not_accepted(self):
         comment = Comment.objects.create(
-            user=self.other, problem=self.make_problem(status='rejected'), text='Nice problem'
+            user=self.other, ticket=self.make_ticket(status='rejected'), text='Nice ticket'
         )
 
         response = self.call(CommentDeleteView, 'delete', comment_id=comment.id)
@@ -118,38 +118,38 @@ class CommentRoutingTests(CommentViewTestCase):
 class CommentCreateViewTests(CommentViewTestCase):
     def test_requires_authentication(self):
         response = self.call(
-            CommentView, 'post', {'text': 'hi'}, user=False, problem_id=self.problem.id
+            CommentView, 'post', {'text': 'hi'}, user=False, ticket_id=self.ticket.id
         )
 
         self.assertEqual(response.status_code, 401)
         self.assertEqual(Comment.objects.count(), 0)
 
     def test_creates_a_comment_for_the_user(self):
-        response = self.call(CommentView, 'post', {'text': 'hi'}, problem_id=self.problem.id)
+        response = self.call(CommentView, 'post', {'text': 'hi'}, ticket_id=self.ticket.id)
 
         self.assertEqual(response.status_code, 201)
         comment = Comment.objects.get()
         self.assertEqual(comment.user, self.user)
-        self.assertEqual(comment.problem, self.problem)
+        self.assertEqual(comment.ticket, self.ticket)
         self.assertEqual(comment.text, 'hi')
         self.assertEqual(response.data, self.expected_comment(comment))
 
     def test_user_in_the_body_is_ignored(self):
         self.call(
-            CommentView, 'post', {'text': 'hi', 'user': self.other.id}, problem_id=self.problem.id
+            CommentView, 'post', {'text': 'hi', 'user': self.other.id}, ticket_id=self.ticket.id
         )
 
         self.assertEqual(Comment.objects.get().user, self.user)
 
     def test_missing_text_is_rejected(self):
-        response = self.call(CommentView, 'post', {}, problem_id=self.problem.id)
+        response = self.call(CommentView, 'post', {}, ticket_id=self.ticket.id)
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Comment.objects.count(), 0)
 
     def test_overlong_text_is_rejected(self):
         response = self.call(
-            CommentView, 'post', {'text': 'x' * 1001}, problem_id=self.problem.id
+            CommentView, 'post', {'text': 'x' * 1001}, ticket_id=self.ticket.id
         )
 
         self.assertEqual(response.status_code, 400)
@@ -158,21 +158,21 @@ class CommentCreateViewTests(CommentViewTestCase):
     def test_blank_text_is_rejected(self):
         for text in ('', '   '):
             with self.subTest(text=text):
-                response = self.call(CommentView, 'post', {'text': text}, problem_id=self.problem.id)
+                response = self.call(CommentView, 'post', {'text': text}, ticket_id=self.ticket.id)
 
                 self.assertEqual(response.status_code, 400)
         self.assertEqual(Comment.objects.count(), 0)
 
-    def test_unknown_problem_is_404(self):
-        response = self.call(CommentView, 'post', {'text': 'hi'}, problem_id=uuid.uuid4())
+    def test_unknown_ticket_is_404(self):
+        response = self.call(CommentView, 'post', {'text': 'hi'}, ticket_id=uuid.uuid4())
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(Comment.objects.count(), 0)
 
-    def test_problem_that_is_not_accepted_is_404(self):
-        pending = self.make_problem(status='pending')
+    def test_ticket_that_is_not_accepted_is_404(self):
+        pending = self.make_ticket(status='pending')
 
-        response = self.call(CommentView, 'post', {'text': 'hi'}, problem_id=pending.id)
+        response = self.call(CommentView, 'post', {'text': 'hi'}, ticket_id=pending.id)
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(Comment.objects.count(), 0)
@@ -214,7 +214,7 @@ class CommentPatchViewTests(CommentViewTestCase):
 
         self.assertEqual(response.status_code, 404)
         comment.refresh_from_db()
-        self.assertEqual(comment.text, 'Nice problem')
+        self.assertEqual(comment.text, 'Nice ticket')
 
     def test_unknown_comment_is_404(self):
         response = self.call(CommentPatchView, 'patch', {'text': 'edited'}, comment_id=uuid.uuid4())
@@ -228,7 +228,7 @@ class CommentPatchViewTests(CommentViewTestCase):
 
         self.assertEqual(response.status_code, 400)
         comment.refresh_from_db()
-        self.assertEqual(comment.text, 'Nice problem')
+        self.assertEqual(comment.text, 'Nice ticket')
 
     def test_overlong_text_is_rejected(self):
         comment = self.make_comment()
@@ -237,7 +237,7 @@ class CommentPatchViewTests(CommentViewTestCase):
 
         self.assertEqual(response.status_code, 400)
         comment.refresh_from_db()
-        self.assertEqual(comment.text, 'Nice problem')
+        self.assertEqual(comment.text, 'Nice ticket')
 
 
 class CommentDeleteViewTests(CommentViewTestCase):
@@ -378,14 +378,14 @@ class CommentModelTests(CommentViewTestCase):
         like.refresh_from_db()
 
         self.assertIsNone(comment.user)
-        self.assertEqual(str(comment), '[deleted]-Nice problem')
+        self.assertEqual(str(comment), '[deleted]-Nice ticket')
         self.assertTrue(str(like).startswith('[deleted]-'))
 
 
-class ProblemDetailCommentCountTests(CommentViewTestCase):
+class TicketDetailCommentCountTests(CommentViewTestCase):
     def get_detail(self, user=None):
         self.client.force_authenticate(user or self.user)
-        response = self.client.get(f'/api/problems/{self.problem.id}/')
+        response = self.client.get(f'/api/tickets/{self.ticket.id}/')
         self.assertEqual(response.status_code, 200)
         return response.data
 
@@ -415,13 +415,13 @@ class ProblemDetailCommentCountTests(CommentViewTestCase):
 
 
 class CommentListViewTests(CommentViewTestCase):
-    def list(self, user=None, problem_id=None, **params):
+    def list(self, user=None, ticket_id=None, **params):
         return self.call(
             CommentView,
             'get',
             params or None,
             user=user,
-            problem_id=problem_id or self.problem.id,
+            ticket_id=ticket_id or self.ticket.id,
         )
 
     def test_requires_authentication(self):
@@ -431,7 +431,7 @@ class CommentListViewTests(CommentViewTestCase):
 
         self.assertEqual(response.status_code, 401)
 
-    def test_lists_the_problems_comments(self):
+    def test_lists_the_tickets_comments(self):
         comment = self.make_comment()
         self.call(LikeView, 'post', comment_id=comment.id)
         comment.refresh_from_db()
@@ -473,9 +473,9 @@ class CommentListViewTests(CommentViewTestCase):
         self.assertEqual(first.data['results'][0]['text'], f'c{page_size}')
         self.assertEqual([c['text'] for c in second.data['results']], ['c0'])
 
-    def test_another_problems_comments_are_not_listed(self):
-        other_problem = self.make_problem(title='Another problem')
-        Comment.objects.create(user=self.user, problem=other_problem, text='elsewhere')
+    def test_another_tickets_comments_are_not_listed(self):
+        other_ticket = self.make_ticket(title='Another ticket')
+        Comment.objects.create(user=self.user, ticket=other_ticket, text='elsewhere')
         mine = self.make_comment()
 
         response = self.list()
@@ -524,50 +524,50 @@ class CommentListViewTests(CommentViewTestCase):
         with self.assertNumQueries(3):
             self.list()
 
-    def test_unknown_problem_is_404(self):
-        response = self.list(problem_id=uuid.uuid4())
+    def test_unknown_ticket_is_404(self):
+        response = self.list(ticket_id=uuid.uuid4())
 
         self.assertEqual(response.status_code, 404)
 
-    def test_problem_that_is_not_accepted_is_404(self):
-        pending = self.make_problem(status='pending')
-        Comment.objects.create(user=self.user, problem=pending, text='hidden')
+    def test_ticket_that_is_not_accepted_is_404(self):
+        pending = self.make_ticket(status='pending')
+        Comment.objects.create(user=self.user, ticket=pending, text='hidden')
 
-        response = self.list(problem_id=pending.id)
+        response = self.list(ticket_id=pending.id)
 
         self.assertEqual(response.status_code, 404)
 
 
-class DeleteRejectedProblemCommentsTests(CommentViewTestCase):
-    def rejected_problem(self, days_ago):
-        problem = self.make_problem(status='rejected')
-        Problem.objects.filter(id=problem.id).update(rejected_at=timezone.now() - timedelta(days=days_ago))
-        return problem
+class DeleteRejectedTicketCommentsTests(CommentViewTestCase):
+    def rejected_ticket(self, days_ago):
+        ticket = self.make_ticket(status='rejected')
+        Ticket.objects.filter(id=ticket.id).update(rejected_at=timezone.now() - timedelta(days=days_ago))
+        return ticket
 
-    def comment_on(self, problem):
-        comment = Comment.objects.create(user=self.user, problem=problem, text='hi')
+    def comment_on(self, ticket):
+        comment = Comment.objects.create(user=self.user, ticket=ticket, text='hi')
         Like.objects.create(user=self.other, comment=comment)
         return comment
 
-    def test_only_comments_of_problems_rejected_long_enough_ago_are_deleted(self):
-        old = self.comment_on(self.rejected_problem(days_ago=31))
-        recent = self.comment_on(self.rejected_problem(days_ago=29))
-        live = self.comment_on(self.problem)
+    def test_only_comments_of_tickets_rejected_long_enough_ago_are_deleted(self):
+        old = self.comment_on(self.rejected_ticket(days_ago=31))
+        recent = self.comment_on(self.rejected_ticket(days_ago=29))
+        live = self.comment_on(self.ticket)
 
-        deleted = delete_rejected_problem_comments()
+        deleted = delete_rejected_ticket_comments()
 
         self.assertEqual(deleted, 1)
         self.assertEqual(set(Comment.objects.values_list('id', flat=True)), {recent.id, live.id})
         self.assertFalse(Like.objects.filter(comment_id=old.id).exists())
 
-    @override_settings(REJECTED_PROBLEM_COMMENTS_KEEP_DAYS=5)
+    @override_settings(REJECTED_TICKET_COMMENTS_KEEP_DAYS=5)
     def test_the_waiting_period_comes_from_settings(self):
-        self.comment_on(self.rejected_problem(days_ago=6))
+        self.comment_on(self.rejected_ticket(days_ago=6))
 
-        self.assertEqual(delete_rejected_problem_comments(), 1)
+        self.assertEqual(delete_rejected_ticket_comments(), 1)
 
     def test_the_task_runs_daily(self):
-        from problems.tasks import delete_rejected_problem_comments as task
+        from problems.tasks import delete_rejected_ticket_comments as task
 
         schedule = {entry['task']: entry['schedule'] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
 

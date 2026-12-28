@@ -6,7 +6,7 @@
 
 Veelcode tests practical engineering skills: reading code you didn't write, debugging, and extending an existing system. Challenges are grouped by domain (backend, frontend, DevOps), not by programming language.
 
-This repository is the **Django REST API backend**. It handles cookie-based JWT auth, problems and comments, problem authoring, daily multiple-choice questions, and grading submissions in isolated Docker containers through Celery.
+This repository is the **Django REST API backend**. It handles cookie-based JWT auth, tickets and comments, ticket authoring, daily multiple-choice questions, and grading submissions in isolated Docker containers through Celery.
 
 ---
 
@@ -31,10 +31,10 @@ veelcode-back/
 ├── config/                  # Settings, root URLs, Celery app, WSGI/ASGI, request size middleware
 ├── authentication/          # Signup, login, OAuth, refresh, logout, CSRF; cookie JWT auth class
 ├── users/                   # Custom User, Submission, UserLocation, SocialAccount; profile + activity
-├── problems/                # Problems, comments, likes, submitting, grading
+├── problems/                # Tickets, comments, likes, submitting, grading
 │   ├── services/evaluators/ # One evaluator per field (backend / frontend / devops)
 │   └── management/commands/seed.py
-├── uploader/                # Problem authoring endpoints (no models of its own)
+├── uploader/                # Ticket authoring endpoints (no models of its own)
 ├── daily_tasks/             # Daily multiple-choice questions and answers
 ├── evaluators/              # Dockerfiles + pytest plugin for the grading images
 ├── Dockerfile               # Image for the API, Celery worker and beat
@@ -72,26 +72,26 @@ The OpenAPI schema is at `GET /api/schema` and Swagger UI at `GET /api/docs`. Bo
 | `POST` | `/api/auth/logout/` | **Public.** Blacklists the refresh token, revokes the current access token, and clears both cookies. |
 | `GET` | `/api/auth/me/` | Current user (`id`, `username`, `email`, `connected_providers`, e.g. `["google"]`). Login, signup, refresh and the connect endpoints return the same shape. |
 
-### Problems and submissions — `/api/problems/`
+### Tickets and submissions — `/api/tickets/`
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/problems/` | Accepted problems, most-submitted first. Paginated (20 per page). |
-| `GET` | `/api/problems/<problem_id>/` | Problem with its visible files and `comment_count`. Hidden test files are never returned. |
-| `POST` | `/api/problems/<problem_id>/submit/` | Body is a JSON object mapping file paths to file contents. Returns `202` with `submission_id`. Returns `400` if the problem isn't accepted, `429` if too many submissions are pending, `503` if the queue is down. |
-| `GET` | `/api/problems/<submission_id>/score/` | Status, score and `problem_version` of one of your submissions. Note: takes a **submission** id, not a problem id. |
-| `GET` | `/api/problems/history/` | Your submissions, newest first. Paginated. |
+| `GET` | `/api/tickets/` | Accepted tickets, most-submitted first. Paginated (20 per page). |
+| `GET` | `/api/tickets/<ticket_id>/` | Ticket with its visible files and `comment_count`. Hidden test files are never returned. |
+| `POST` | `/api/tickets/<ticket_id>/submit/` | Body is a JSON object mapping file paths to file contents. Returns `202` with `submission_id`. Returns `400` if the ticket isn't accepted, `429` if too many submissions are pending, `503` if the queue is down. |
+| `GET` | `/api/tickets/<submission_id>/score/` | Status, `ticket_score` and `ticket_version` of one of your submissions. Note: takes a **submission** id, not a ticket id. |
+| `GET` | `/api/tickets/history/` | Your submissions, newest first. Paginated. |
 
 Submission limits (`config/settings.py`): at most 200 files, paths up to 255 characters, 1 MB total. Paths must be relative, use `/`, and can't contain `..` or `:`. A file and a folder can't share a path. At most 2 pending submissions per user and 20 overall are allowed, counting submissions from the last 10 minutes.
 
 ### Comments and likes
 
-Comments and likes only work on accepted problems. Reading, posting, editing, liking and unliking on any other problem return `404`. You can still delete your own comment.
+Comments and likes only work on accepted tickets. Reading, posting, editing, liking and unliking on any other ticket return `404`. You can still delete your own comment.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/problems/<problem_id>/comments/` | Paginated comments, each with `like_count` and `liked_by_me`. |
-| `POST` | `/api/problems/<problem_id>/comments/` | Add a comment (`text`, up to 1000 characters). |
+| `GET` | `/api/tickets/<ticket_id>/comments/` | Paginated comments, each with `like_count` and `liked_by_me`. |
+| `POST` | `/api/tickets/<ticket_id>/comments/` | Add a comment (`text`, up to 1000 characters). |
 | `PATCH` | `/api/comments/<comment_id>/edit/` | Edit your own comment. |
 | `DELETE` | `/api/comments/<comment_id>/delete/` | Delete your own comment. |
 | `POST` | `/api/comments/<comment_id>/like/` | Like a comment. Liking twice has no extra effect. |
@@ -101,7 +101,7 @@ Comments and likes only work on accepted problems. Reading, posting, editing, li
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/users/profile/` | `user`: your `id`, `username`, `number_of_done_daily_tasks`, `number_of_correct_daily_tasks` and `average_score` over `done` submissions (`null` if there are none). `history`: your paginated submissions with language, framework, difficulty and score, newest first. |
+| `GET` | `/api/users/profile/` | `user`: your `id`, `username`, `number_of_done_daily_tasks`, `number_of_correct_daily_tasks` and `average_score` over `done` submissions (`null` if there are none). `history`: your paginated submissions with language, framework, difficulty and `ticket_score`, newest first. |
 | `GET` | `/api/users/profile/activity/?year=YYYY` | Submissions per day for a year, counted in your timezone. `year` runs from 2026 to the current year. |
 
 ### Daily tasks — `/api/daily-tasks/`
@@ -115,26 +115,26 @@ Each question can be answered once per user. Answering increases the user's `num
 
 Questions are written in the Django admin: one question per domain per date, and exactly one correct choice per question. Answers are read-only in the admin.
 
-### Problem authoring — `/api/uploader/`
+### Ticket authoring — `/api/uploader/`
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/uploader/problem/` | Create a problem (`title`, `description`, `difficulty`, `field`, `language`, `framework`, `source`). It starts as `pending`. |
-| `POST` | `/api/uploader/problem/<problem_id>/content/` | Add files to your own pending problem in one request: `{"<path>": {"content": "...", "is_hidden": false}}`. All or nothing. Returns `[{id, directory, is_hidden}]`. |
-| `POST` | `/api/uploader/content/<problem_file_id>/update/` | Propose new content for a file in your problem (`title`, `new_content`). Saved as a pending `UpdateProblem`; the file itself isn't changed until an admin accepts it. |
-| `GET` | `/api/uploader/history/` | Update proposals on your problems, newest first, with their `status`. Paginated. |
+| `POST` | `/api/uploader/ticket/` | Create a ticket (`title`, `description`, `difficulty`, `field`, `language`, `framework`, `source`). It starts as `pending`. |
+| `POST` | `/api/uploader/ticket/<ticket_id>/content/` | Add files to your own pending ticket in one request: `{"<path>": {"content": "...", "is_hidden": false}}`. All or nothing. Returns `[{id, directory, is_hidden}]`. |
+| `POST` | `/api/uploader/content/<ticket_file_id>/update/` | Propose new content for a file in your ticket (`title`, `new_content`). Saved as a pending `UpdateTicket`; the file itself isn't changed until an admin accepts it. |
+| `GET` | `/api/uploader/history/` | Update proposals on your tickets, newest first, with their `status`. Paginated. |
 
 `source` is optional and says where the codebase came from: either the URL of the public GitHub repo it was taken from, or, if the repo is private, a short description of that repo.
 
-A path can be stored once per problem, and a file can't share its path with a folder (`a.py` and `a.py/b.py`). Uploading a path that's already stored is rejected; change it through the update endpoint.
+A path can be stored once per ticket, and a file can't share its path with a folder (`a.py` and `a.py/b.py`). Uploading a path that's already stored is rejected; change it through the update endpoint.
 
-Upload limits: 200 files per problem, 256K characters per file, 1M characters per problem.
+Upload limits: 200 files per ticket, 256K characters per file, 1M characters per ticket.
 
-Problems are accepted or rejected by changing `status` in the Django admin (path set by `ADMIN_URL_PATH`, default `/admin/`). Set `time_required` there too: the upload API doesn't accept it and the default is `0`. Admin login allows 5 attempts per minute per IP.
+Tickets are accepted or rejected by changing `status` in the Django admin (path set by `ADMIN_URL_PATH`, default `/admin/`). Set `time_required` there too: the upload API doesn't accept it and the default is `0`. Admin login allows 5 attempts per minute per IP.
 
-When a problem is rejected, its `rejected_at` is set; it is cleared if the status changes again. A daily Celery beat task deletes the comments of problems that have been rejected for `REJECTED_PROBLEM_COMMENTS_KEEP_DAYS` days (30, in `config/settings.py`).
+When a ticket is rejected, its `rejected_at` is set; it is cleared if the status changes again. A daily Celery beat task deletes the comments of tickets that have been rejected for `REJECTED_TICKET_COMMENTS_KEEP_DAYS` days (30, in `config/settings.py`).
 
-Update proposals are reviewed in the admin with the **Accept selected updates** / **Reject selected updates** actions. Accepting one writes `new_content` to the file, increases the problem's `version` by 1, and rejects every other pending update for the same file. It fails if the problem would go over the 1M-character limit. Each submission records the `problem_version` it was graded against.
+Update proposals are reviewed in the admin with the **Accept selected updates** / **Reject selected updates** actions. Accepting one writes `new_content` to the file, increases the ticket's `version` by 1, and rejects every other pending update for the same file. It fails if the ticket would go over the 1M-character limit. Each submission records the `ticket_version` it was graded against.
 
 ---
 
@@ -207,21 +207,21 @@ All calls go through one axios client (`src/api/client.ts` in the frontend repo)
 5. **Work:** the view or a service function reads and writes the database.
 6. **Response:** JSON, plus any `Set-Cookie` headers. The browser gets it back through Render and Vercel.
 
-**Submissions** don't wait for grading. `POST /api/problems/<id>/submit/` saves the submission, puts a grading job on the Celery queue in Redis, and returns `202` with a `submission_id`. A Celery worker runs the tests in Docker (see [Code Evaluation Pipeline](#code-evaluation-pipeline)), and the frontend polls `GET /api/problems/<submission_id>/score/` for the result.
+**Submissions** don't wait for grading. `POST /api/tickets/<id>/submit/` saves the submission, puts a grading job on the Celery queue in Redis, and returns `202` with a `submission_id`. A Celery worker runs the tests in Docker (see [Code Evaluation Pipeline](#code-evaluation-pipeline)), and the frontend polls `GET /api/tickets/<submission_id>/score/` for the result.
 
 ---
 
 ## Code Evaluation Pipeline
 
-1. `POST /api/problems/<id>/submit/` validates the files, creates a `Submission` with `status=pending`, queues the Celery task `evaluate_tasks`, and increases the problem's `submission_count`.
-2. The task picks an evaluator by the problem's `field` + `framework` (`problems/services/evaluators/__init__.py`):
+1. `POST /api/tickets/<id>/submit/` validates the files, creates a `Submission` with `status=pending`, queues the Celery task `evaluate_tasks`, and increases the ticket's `submission_count`.
+2. The task picks an evaluator by the ticket's `field` + `framework` (`problems/services/evaluators/__init__.py`):
    - **Backend (Django / DRF):** the user's app runs in a `django-evaluator` container (`migrate`, then `runserver`). The hidden tests run in a separate `veelcode-backend-grader` container and call the app over HTTP.
    - **Frontend (React / Next.js):** the app is built and served in `veelcode-frontend-runner` (Vite build, or `next build` + `next start`). Hidden Playwright tests run from `veelcode-frontend-grader`.
    - **DevOps:** there is no runner. The hidden tests in `veelcode-devops-grader` only read the submission, mounted read-only at `/submission`.
-   - Any other field/framework pair fails with "Unsupported problem type".
-3. Only hidden files (`ProblemFile.is_hidden=True`) ending in `.py` are run as tests. `conftest.py` is copied but not passed to pytest. The user's own tests never count.
+   - Any other field/framework pair fails with "Unsupported ticket type".
+3. Only hidden files (`TicketFile.is_hidden=True`) ending in `.py` are run as tests. `conftest.py` is copied but not passed to pytest. The user's own tests never count.
 4. The grader writes a JUnit XML report. Score = passed / total × 100, rounded. Failures, errors and skips all count as not passed.
-5. The `Submission` becomes `done` with a score, or `failed` with an `error_message` (timeout, out of memory, app did not start, no hidden tests, internal error). It also stores the problem's current `version` as `problem_version`.
+5. The `Submission` becomes `done` with a score, or `failed` with an `error_message` (timeout, out of memory, app did not start, no hidden tests, internal error). It also stores the ticket's current `version` as `ticket_version`.
 
 ### Isolation and limits
 
@@ -260,7 +260,7 @@ python manage.py runserver
 ```bash
 redis-server                          # if Redis isn't already running
 celery -A config worker -l info       # runs grading tasks
-celery -A config beat -l info         # removes leftover evaluator containers every 5 min; daily: flushes expired JWTs, deletes old comments on rejected problems
+celery -A config beat -l info         # removes leftover evaluator containers every 5 min; daily: flushes expired JWTs, deletes old comments on rejected tickets
 ```
 
 To skip Redis and the worker during local work, set `CELERY_TASK_ALWAYS_EAGER=True`. Tasks then run inside the request.
@@ -296,7 +296,7 @@ done
 SEED_PASSWORD=<password> python manage.py seed
 ```
 
-Creates 10 users (`alice`, `bob`, … with emails `<name>@example.com`, all using `SEED_PASSWORD`), sample problems for every field with hidden tests, plus GitHub/Google social accounts for every other user, README update requests, comments, likes, a year of submissions, and daily questions (one per domain per day, from 7 days ago to 30 days ahead, picked from a small pool). Only runs when `DEBUG=True`. Safe to run more than once: existing users aren't duplicated, problem files are rebuilt from the seed file, and days that already have a question keep it. Run it again to extend the daily questions past the 30 days.
+Creates 10 users (`alice`, `bob`, … with emails `<name>@example.com`, all using `SEED_PASSWORD`), sample tickets for every field with hidden tests, plus GitHub/Google social accounts for every other user, README update requests, comments, likes, a year of submissions, and daily questions (one per domain per day, from 7 days ago to 30 days ahead, picked from a small pool). Only runs when `DEBUG=True`. Safe to run more than once: existing users aren't duplicated, ticket files are rebuilt from the seed file, and days that already have a question keep it. Run it again to extend the daily questions past the 30 days.
 
 ---
 
@@ -359,8 +359,8 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 | Scope | Rate | Used by |
 |-------|------|---------|
-| `send-problems` | 20/min | Problem list |
-| `send-content` | 20/min | Problem detail |
+| `send-tickets` | 20/min | Ticket list |
+| `send-content` | 20/min | Ticket detail |
 | `submit` | 3/min | Submit |
 | `submit-details` | 40/min | Submission score |
 | `history` | 20/min | Submission history |
@@ -369,9 +369,9 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 | `like` / `unlike` | 40/min | Likes |
 | `profile` | 20/min | Profile |
 | `activity-track` | 20/min | Activity |
-| `upload-problem` | 3/min | Creating problems |
-| `upload-files` | 10/min | Adding files to a problem |
-| `update-problem` | 10/min | Proposing file updates |
+| `upload-ticket` | 3/min | Creating tickets |
+| `upload-files` | 10/min | Adding files to a ticket |
+| `update-ticket` | 10/min | Proposing file updates |
 | `updates-history` | 20/min | Update proposal history |
 | `daily-task` | 5/min | Daily tasks and answering them |
 | `auth-signup` | 10/hour | Signup |
@@ -392,15 +392,15 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 **`users.SocialAccount`** — `user`, `provider` (`google` / `github`), `provider_user_id`, `created_at`. One row per provider account.
 
-**`users.Submission`** — `id` (UUID), `user`, `problem`, `score` (0–100), `problem_version` (the problem version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
+**`users.Submission`** — `id` (UUID), `user`, `ticket`, `ticket_score` (0–100), `ticket_version` (the ticket version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
 
-**`problems.Problem`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `rejected_at` (set when the status becomes rejected, cleared otherwise), `created_by` (`PROTECT`: a user who created problems can't be deleted), `created_at`.
+**`problems.Ticket`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `rejected_at` (set when the status becomes rejected, cleared otherwise), `created_by` (`PROTECT`: a user who created tickets can't be deleted), `created_at`.
 
-**`problems.ProblemFile`** — `id` (UUID), `problem`, `directory` (file path), `content`, `is_hidden` (hidden test files, never sent to users).
+**`problems.TicketFile`** — `id` (UUID), `ticket`, `directory` (file path), `content`, `is_hidden` (hidden test files, never sent to users).
 
-**`problems.UpdateProblem`** — a proposed change: `id` (UUID), `title`, `problem`, `problem_file`, `new_content`, `status` (pending/accepted/rejected), `created_at`.
+**`problems.UpdateTicket`** — a proposed change: `id` (UUID), `title`, `ticket`, `ticket_file`, `new_content`, `status` (pending/accepted/rejected), `created_at`.
 
-**`problems.Comment`** — `user` (kept as `null` if the user is deleted), `problem`, `text`, `like_count`, `created_at`.
+**`problems.Comment`** — `user` (kept as `null` if the user is deleted), `ticket`, `text`, `like_count`, `created_at`.
 
 **`problems.Like`** — `user`, `comment`, `created_at`. One like per user per comment.
 

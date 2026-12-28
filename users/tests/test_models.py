@@ -82,14 +82,14 @@ class UserUniquenessTests(TestCase):
 
 class SubmissionModelTests(UsersTestCase):
     def test_defaults(self):
-        submission = Submission.objects.create(user=self.user, problem=self.problem)
+        submission = Submission.objects.create(user=self.user, ticket=self.ticket)
 
-        self.assertEqual(submission.score, 0)
+        self.assertEqual(submission.ticket_score, 0)
         self.assertEqual(submission.status, 'pending')
         self.assertIsNone(submission.error_message)
 
     def test_str(self):
-        submission = self.make_submission(score=80)
+        submission = self.make_submission(ticket_score=80)
 
         self.assertEqual(str(submission), 'ryota-80')
 
@@ -97,7 +97,7 @@ class SubmissionModelTests(UsersTestCase):
         submission = self.make_submission()
 
         self.assertIn(submission, self.user.submissions.all())
-        self.assertIn(submission, self.problem.submissions.all())
+        self.assertIn(submission, self.ticket.submissions.all())
 
     def test_deleting_the_user_deletes_their_submissions(self):
         self.make_submission(user=self.other)
@@ -106,10 +106,10 @@ class SubmissionModelTests(UsersTestCase):
 
         self.assertEqual(Submission.objects.count(), 0)
 
-    def test_deleting_the_problem_cascades_to_submissions(self):
+    def test_deleting_the_ticket_cascades_to_submissions(self):
         self.make_submission()
 
-        self.problem.delete()
+        self.ticket.delete()
 
         self.assertEqual(Submission.objects.count(), 0)
 
@@ -164,8 +164,8 @@ class SocialAccountModelTests(UsersTestCase):
             self.make_account(user=self.other)
 
     def test_deleting_the_user_deletes_their_links(self):
-        # self.other rather than self.user: Problem.created_by is PROTECT, and
-        # the fixture's problem belongs to self.user.
+        # self.other rather than self.user: Ticket.created_by is PROTECT, and
+        # the fixture's ticket belongs to self.user.
         self.make_account(user=self.other)
 
         self.other.delete()

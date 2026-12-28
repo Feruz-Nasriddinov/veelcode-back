@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from config.testing import SecureAPIClient
 from core.constants import TEST_PASSWORD
-from problems.models import Problem
+from problems.models import Ticket
 from users.models import Submission, User
 
 
@@ -23,7 +23,7 @@ class UsersTestCase(TestCase):
         self.other = User.objects.create_user(
             username='other', email='other@example.com', password=TEST_PASSWORD
         )
-        self.problem = Problem.objects.create(
+        self.ticket = Ticket.objects.create(
             title='Fix the cache', description='A broken cache layer',
             difficulty='medium', status='accepted', created_by=self.user,
             field='backend', language='python', framework='django',
@@ -31,7 +31,7 @@ class UsersTestCase(TestCase):
         self.client.force_authenticate(self.user)
 
     def make_submission(self, user=None, created_at=None, **overrides):
-        data = {'user': user or self.user, 'problem': self.problem, 'status': 'done'}
+        data = {'user': user or self.user, 'ticket': self.ticket, 'status': 'done'}
         data.update(overrides)
         submission = Submission.objects.create(**data)
         if created_at is not None:

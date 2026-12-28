@@ -5,23 +5,23 @@ from django.db.models import F, Sum
 from django.db.models.functions import Length
 from rest_framework import serializers
 
-from problems.models import Problem, ProblemFile, UpdateProblem
+from problems.models import Ticket, TicketFile, UpdateTicket
 from problems.serializers import path_collisions, printable
 
 
 @transaction.atomic
-def add_problem_files(problem, files):
-    problem = Problem.objects.select_for_update().get(id=problem.id)
-    stored = dict(problem.files.values_list('directory', Length('content')))
+def add_ticket_files(ticket, files):
+    ticket = Ticket.objects.select_for_update().get(id=ticket.id)
+    stored = dict(ticket.files.values_list('directory', Length('content')))
 
-    if len(stored) + len(files) > settings.PROBLEM_MAX_FILES:
+    if len(stored) + len(files) > settings.TICKET_MAX_FILES:
         raise serializers.ValidationError(
-            {'message': f'A problem can have at most {settings.PROBLEM_MAX_FILES} files'}
+            {'message': f'A ticket can have at most {settings.TICKET_MAX_FILES} files'}
         )
     new_chars = sum(len(file['content']) for file in files.values())
-    if sum(stored.values()) + new_chars > settings.PROBLEM_MAX_TOTAL_CHARS:
+    if sum(stored.values()) + new_chars > settings.TICKET_MAX_TOTAL_CHARS:
         raise serializers.ValidationError(
-            {'message': f'A problem can hold at most {settings.PROBLEM_MAX_TOTAL_CHARS} characters of files'}
+            {'message': f'A ticket can hold at most {settings.TICKET_MAX_TOTAL_CHARS} characters of files'}
         )
 
     errors = {}
@@ -32,32 +32,32 @@ def add_problem_files(problem, files):
     if errors:
         raise serializers.ValidationError(errors)
 
-    return ProblemFile.objects.bulk_create(
-        ProblemFile(problem=problem, directory=path, **file) for path, file in files.items()
+    return TicketFile.objects.bulk_create(
+        TicketFile(ticket=ticket, directory=path, **file) for path, file in files.items()
     )
 
 @transaction.atomic
 def accept_update(update_id):
-    update = UpdateProblem.objects.select_for_update().select_related('problem_file').get(id=update_id)
+    update = UpdateTicket.objects.select_for_update().select_related('ticket_file').get(id=update_id)
     if update.status != 'pending':
         return
-    Problem.objects.select_for_update().get(id=update.problem_id)
+    Ticket.objects.select_for_update().get(id=update.ticket_id)
 
-    problem_file = update.problem_file
-    other_chars = ProblemFile.objects.filter(problem_id=update.problem_id).exclude(id=problem_file.id).aggregate(
+    ticket_file = update.ticket_file
+    other_chars = TicketFile.objects.filter(ticket_id=update.ticket_id).exclude(id=ticket_file.id).aggregate(
         total=Sum(Length('content'))
     )['total'] or 0
-    if other_chars + len(update.new_content) > settings.PROBLEM_MAX_TOTAL_CHARS:
-        raise ValidationError(f'A problem can hold at most {settings.PROBLEM_MAX_TOTAL_CHARS} characters of files')
+    if other_chars + len(update.new_content) > settings.TICKET_MAX_TOTAL_CHARS:
+        raise ValidationError(f'A ticket can hold at most {settings.TICKET_MAX_TOTAL_CHARS} characters of files')
     
-    problem_file.content = update.new_content
-    problem_file.save(update_fields=['content'])
+    ticket_file.content = update.new_content
+    ticket_file.save(update_fields=['content'])
     update.status = 'accepted'
     update.save(update_fields=['status'])
-    UpdateProblem.objects.filter(problem_file_id=problem_file.id, status='pending').exclude(id=update.id).update(
+    UpdateTicket.objects.filter(ticket_file_id=ticket_file.id, status='pending').exclude(id=update.id).update(
         status='rejected'
     )
-    Problem.objects.filter(id=update.problem_id).update(version=F('version') + 1)
+    Ticket.objects.filter(id=update.ticket_id).update(version=F('version') + 1)
 
 def reject_update(update_id):
-    UpdateProblem.objects.filter(id=update_id, status='pending').update(status='rejected')
+    UpdateTicket.objects.filter(id=update_id, status='pending').update(status='rejected')

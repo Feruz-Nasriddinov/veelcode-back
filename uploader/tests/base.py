@@ -5,7 +5,7 @@ from config.testing import SecureAPIClient
 from core.constants import TEST_PASSWORD
 from users.models import User
 
-UPLOAD_URL = '/api/uploader/problem/'
+UPLOAD_URL = '/api/uploader/ticket/'
 
 
 class UploaderTestCase(TestCase):
@@ -33,8 +33,8 @@ class UploaderTestCase(TestCase):
         data.update(overrides)
         return data
 
-    def files_url(self, problem_id):
-        return f'/api/uploader/problem/{problem_id}/content/'
+    def files_url(self, ticket_id):
+        return f'/api/uploader/ticket/{ticket_id}/content/'
 
-    def update_url(self, problem_file_id):
-        return f'/api/uploader/content/{problem_file_id}/update/'
+    def update_url(self, ticket_file_id):
+        return f'/api/uploader/content/{ticket_file_id}/update/'

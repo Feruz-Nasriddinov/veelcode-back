@@ -55,9 +55,9 @@ class Evaluator:
     grader_pids_limit = 128
     grader_nano_cpus = CPU_LIMIT
 
-    def __init__(self, problem):
-        self.problem = problem
-        self.timeout = problem.time_required + CONTAINER_TIMEOUT_GRACE
+    def __init__(self, ticket):
+        self.ticket = ticket
+        self.timeout = ticket.time_required + CONTAINER_TIMEOUT_GRACE
 
     def runner_command(self):
         raise NotImplementedError
@@ -67,7 +67,7 @@ class Evaluator:
 
     def evaluate(self, files):
         hidden_files = dict(
-            self.problem.files.filter(is_hidden=True).values_list('directory', 'content')
+            self.ticket.files.filter(is_hidden=True).values_list('directory', 'content')
         )
         test_paths = [
             path for path in hidden_files
@@ -147,7 +147,7 @@ class _Run:
                 **network_options,
             )
             environment['APP_URL'] = app_url
-            environment['APP_READY_TIMEOUT'] = str(evaluator.problem.time_required)
+            environment['APP_READY_TIMEOUT'] = str(evaluator.ticket.time_required)
         else:
             volumes[str(self.submission_path)] = {'bind': '/submission', 'mode': 'ro'}
             environment['SUBMISSION_DIR'] = '/submission'
@@ -231,7 +231,7 @@ class _Run:
                 try:
                     container.kill()
                 except docker.errors.APIError:
-                    logger.warning(f"Failed to kill grader for problem {self.evaluator.problem.id}")
+                    logger.warning(f"Failed to kill grader for ticket {self.evaluator.ticket.id}")
                 return None
             except docker.errors.APIError as e:
                 raise ContainerInfraError(f"Error while waiting on container: {e}")
@@ -249,12 +249,12 @@ class _Run:
             try:
                 container.remove(force=True)
             except docker.errors.APIError:
-                logger.warning(f"Failed to remove container for problem {self.evaluator.problem.id}")
+                logger.warning(f"Failed to remove container for ticket {self.evaluator.ticket.id}")
         if self.network is not None:
             try:
                 self.network.remove()
             except docker.errors.APIError:
-                logger.warning(f"Failed to remove network for problem {self.evaluator.problem.id}")
+                logger.warning(f"Failed to remove network for ticket {self.evaluator.ticket.id}")
 
 
 def _container_state(container):

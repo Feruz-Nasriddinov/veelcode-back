@@ -2,14 +2,14 @@ from django.urls import path
 
 from .views import (
     UpdatesHistoryView,
-    UpdateUploadedProblemView,
-    UploadProblemDetailView,
-    UploadProblemView,
+    UpdateUploadedTicketView,
+    UploadTicketDetailView,
+    UploadTicketView,
 )
 
 urlpatterns = [
-    path('uploader/problem/', UploadProblemView.as_view()),
-    path('uploader/problem/<uuid:problem_id>/content/', UploadProblemDetailView.as_view()),
-    path('uploader/content/<uuid:problem_file_id>/update/', UpdateUploadedProblemView.as_view()),
+    path('uploader/ticket/', UploadTicketView.as_view()),
+    path('uploader/ticket/<uuid:ticket_id>/content/', UploadTicketDetailView.as_view()),
+    path('uploader/content/<uuid:ticket_file_id>/update/', UpdateUploadedTicketView.as_view()),
     path('uploader/history/', UpdatesHistoryView.as_view()),
 ]

@@ -2,20 +2,20 @@ from unittest.mock import patch
 
 from users.models import Submission
 
-from .base import ProblemsTestCase
+from .base import TicketsTestCase
 
 
-class SubmissionValidationTests(ProblemsTestCase):
-    def url(self, problem_id):
-        return f'/api/problems/{problem_id}/submit/'
+class SubmissionValidationTests(TicketsTestCase):
+    def url(self, ticket_id):
+        return f'/api/tickets/{ticket_id}/submit/'
 
     def setUp(self):
         super().setUp()
-        self.problem = self.make_problem()
+        self.ticket = self.make_ticket()
 
     def submit(self, payload):
         with patch('problems.views.evaluate_tasks.apply_async') as delay:
-            response = self.client.post(self.url(self.problem.id), payload, format='json')
+            response = self.client.post(self.url(self.ticket.id), payload, format='json')
         return response, delay
 
     def assertRejected(self, payload):
@@ -55,7 +55,7 @@ class SubmissionValidationTests(ProblemsTestCase):
     def assertRawRejected(self, body):
         with patch('problems.views.evaluate_tasks.apply_async') as delay:
             response = self.client.post(
-                self.url(self.problem.id), body, content_type='application/json'
+                self.url(self.ticket.id), body, content_type='application/json'
             )
 
         self.assertEqual(response.status_code, 400)

@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
-from .models import Comment, Problem, ProblemFile, PullRequest, UpdateProblem
+from .models import Comment, PullRequest, Ticket, TicketFile, UpdateTicket
 
 
 class PRSerializer(serializers.ModelSerializer):
@@ -36,24 +36,24 @@ class WriteAndPatchCommentSerializer(serializers.ModelSerializer):
         fields = ['id', 'text']
         read_only_fields = ['id']
 
-class ProblemFileSerializer(serializers.ModelSerializer):
+class TicketFileSerializer(serializers.ModelSerializer):
     class Meta:
-        model = ProblemFile
+        model = TicketFile
         fields = ['id', 'directory', 'content', 'is_new', 'is_modified']
         read_only_fields = ['id']
 
-class ProblemFileUploadSerializer(ProblemFileSerializer):
-    class Meta(ProblemFileSerializer.Meta):
+class TicketFileUploadSerializer(TicketFileSerializer):
+    class Meta(TicketFileSerializer.Meta):
         fields = ['id', 'directory', 'is_hidden']
 
-class ProblemFileEntrySerializer(serializers.Serializer):
+class TicketFileEntrySerializer(serializers.Serializer):
     content = serializers.CharField(trim_whitespace=False, allow_blank=True)
     is_hidden = serializers.BooleanField(default=False)
 
     def validate_content(self, value):
-        return validate_problem_content(value)
+        return validate_ticket_content(value)
 
-class ProblemFilesUploadSerializer(serializers.Serializer):
+class TicketFilesUploadSerializer(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict):
             raise serializers.ValidationError(
@@ -65,10 +65,10 @@ class ProblemFilesUploadSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {api_settings.NON_FIELD_ERRORS_KEY: ['At least one file is required.']}
             )
-        if len(data) > settings.PROBLEM_MAX_FILES:
+        if len(data) > settings.TICKET_MAX_FILES:
             raise serializers.ValidationError(
                 {api_settings.NON_FIELD_ERRORS_KEY: [
-                    f'A problem can have at most {settings.PROBLEM_MAX_FILES} files.'
+                    f'A ticket can have at most {settings.TICKET_MAX_FILES} files.'
                 ]}
             )
 
@@ -80,7 +80,7 @@ class ProblemFilesUploadSerializer(serializers.Serializer):
             if path_error:
                 errors[printable(path)] = [path_error]
                 continue
-            file = ProblemFileEntrySerializer(data=entry)
+            file = TicketFileEntrySerializer(data=entry)
             if not file.is_valid():
                 errors[printable(path)] = file.errors
                 continue
@@ -95,37 +95,37 @@ class ProblemFilesUploadSerializer(serializers.Serializer):
 
         return cleaned
 
-class ProblemWithFilesAndPullRequestsSerializer(serializers.ModelSerializer):
-    files = ProblemFileSerializer(many=True, read_only=True)
+class TicketWithFilesAndPullRequestsSerializer(serializers.ModelSerializer):
+    files = TicketFileSerializer(many=True, read_only=True)
     pull_requests = PRSerializer(many=True, read_only = True)
     comment_count = serializers.IntegerField(read_only = True)
 
     class Meta:
-        model = Problem
+        model = Ticket
         fields = ['id', 'title', 'description', 'pull_requests', 'files', 'difficulty', 'field', 'language', 'framework', 'comment_count', 'source']
 
-class ProblemSerializer(serializers.ModelSerializer):
+class TicketSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Problem
-        fields = ['id', 'title', 'description', 'difficulty', 'field', 'language', 'is_code_review', 'framework', 'source']#time_required is not included because uploaded problems should be checked and run by admins and recorded
+        model = Ticket
+        fields = ['id', 'title', 'description', 'difficulty', 'field', 'language', 'is_code_review', 'framework', 'source']#time_required is not included because uploaded tickets should be checked and run by admins and recorded
         read_only_fields = ['id']
 
-class UpdateProblemSerializer(serializers.ModelSerializer):
+class UpdateTicketSerializer(serializers.ModelSerializer):
     class Meta:
-        model = UpdateProblem
+        model = UpdateTicket
         fields = ['id', 'title', 'new_content', 'created_at']
         read_only_fields = ['id']
 
     def validate_new_content(self, value):
-        return validate_problem_content(value)
+        return validate_ticket_content(value)
 
-class UpdateProblemReadSerializer(serializers.ModelSerializer):
-    problem = ProblemSerializer(read_only = True)
-    problem_file = ProblemFileSerializer(read_only = True)
+class UpdateTicketReadSerializer(serializers.ModelSerializer):
+    ticket = TicketSerializer(read_only = True)
+    ticket_file = TicketFileSerializer(read_only = True)
 
     class Meta:
-        model = UpdateProblem
-        fields = ['id', 'title', 'problem', 'problem_file', 'status', 'created_at']
+        model = UpdateTicket
+        fields = ['id', 'title', 'ticket', 'ticket_file', 'status', 'created_at']
 
 class SubmissionFilesSerializer(serializers.Serializer):
     def to_internal_value(self, data):
@@ -219,10 +219,10 @@ def validate_submission_path(path):
     return None
 
 
-def validate_problem_content(value):
-    if len(value) > settings.PROBLEM_FILE_MAX_CHARS:
+def validate_ticket_content(value):
+    if len(value) > settings.TICKET_FILE_MAX_CHARS:
         raise serializers.ValidationError(
-            f'File is longer than {settings.PROBLEM_FILE_MAX_CHARS} characters.'
+            f'File is longer than {settings.TICKET_FILE_MAX_CHARS} characters.'
         )
     try:
         value.encode('utf-8')

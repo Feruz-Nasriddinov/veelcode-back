@@ -11,75 +11,75 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from core.paginators import CommentPagination, HistoryPagination, ProblemPagination
+from core.paginators import CommentPagination, HistoryPagination, TicketPagination
 from users.models import Submission
 from users.serializers import SubmissionSerializer
 
-from .models import Comment, Like, Problem, ProblemFile
+from .models import Comment, Like, Ticket, TicketFile
 from .serializers import (
     PRAnswerSerializer,
-    ProblemSerializer,
-    ProblemWithFilesAndPullRequestsSerializer,
     ReadCommentSerializer,
     SubmissionFilesSerializer,
+    TicketSerializer,
+    TicketWithFilesAndPullRequestsSerializer,
     WriteAndPatchCommentSerializer,
 )
 from .services.comments import comments_for_viewer
 from .tasks import evaluate_tasks
 
 
-class ProblemListView(APIView):
-    throttle_scope = 'send-problems'
+class TicketListView(APIView):
+    throttle_scope = 'send-tickets'
 
     def get(self, request):
 
-        problems = Problem.objects.filter(status='accepted').order_by('-submission_count')
+        tickets = Ticket.objects.filter(status='accepted').order_by('-submission_count')
 
-        paginator = ProblemPagination()
+        paginator = TicketPagination()
 
         page = paginator.paginate_queryset(
-            problems, 
+            tickets, 
             request,
             view=self
         )
 
-        serializer = ProblemSerializer(page, many=True)
+        serializer = TicketSerializer(page, many=True)
 
         return paginator.get_paginated_response(serializer.data)
 
-class ProblemDetailView(APIView):
+class TicketDetailView(APIView):
     throttle_scope = 'send-content'
 
-    def get(self, request, problem_id):
+    def get(self, request, ticket_id):
 
-        visible_files = Prefetch('files', queryset=ProblemFile.objects.filter(is_hidden=False))
+        visible_files = Prefetch('files', queryset=TicketFile.objects.filter(is_hidden=False))
 
-        problem = get_object_or_404(
-            Problem.objects.prefetch_related(visible_files, 'pull_requests').annotate(comment_count=Count('comments')),
-            id=problem_id,
+        ticket = get_object_or_404(
+            Ticket.objects.prefetch_related(visible_files, 'pull_requests').annotate(comment_count=Count('comments')),
+            id=ticket_id,
             status='accepted',
         )
 
-        serializer = ProblemWithFilesAndPullRequestsSerializer(problem)
+        serializer = TicketWithFilesAndPullRequestsSerializer(ticket)
 
         return Response(serializer.data)
 
 class SubmitView(APIView):
     throttle_scope = 'submit'
 
-    def post(self, request, problem_id):
+    def post(self, request, ticket_id):
 
-        problem = get_object_or_404(Problem.objects.prefetch_related('pull_requests'), id = problem_id)
+        ticket = get_object_or_404(Ticket.objects.prefetch_related('pull_requests'), id = ticket_id)
 
-        if problem.status != 'accepted':
-            return Response({'message': 'Cannot submit on pending and rejected problems'}, status=status.HTTP_400_BAD_REQUEST)
+        if ticket.status != 'accepted':
+            return Response({'message': 'Cannot submit on pending and rejected tickets'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if problem.is_code_review:
+        if ticket.is_code_review:
             serializer = PRAnswerSerializer(data=request.data.get('code_review'), many=True)
             serializer.is_valid(raise_exception=True)
             answers = serializer.validated_data
 
-            pull_requests = problem.pull_requests.all()
+            pull_requests = ticket.pull_requests.all()
             answers_by_id = {a['id']: a['is_mergeable'] for a in answers}
             expected_ids = {pr.id for pr in pull_requests}
 
@@ -91,13 +91,13 @@ class SubmitView(APIView):
             with transaction.atomic():
                 submission = Submission.objects.create(
                     user=request.user,
-                    problem=problem,
-                    problem_score=None,
+                    ticket=ticket,
+                    ticket_score=None,
                     code_review_score=correct_num,#NOTE: the score should be displayed as 2/3 or something like this depending on how many prs are in a ticket not as a percentage
-                    problem_version=problem.version,
+                    ticket_version=ticket.version,
                     status='done',
                 )
-                Problem.objects.filter(id=problem.id).update(
+                Ticket.objects.filter(id=ticket.id).update(
                     submission_count=F('submission_count') + 1
                 )
 
@@ -120,15 +120,15 @@ class SubmitView(APIView):
             )
 
         submission = Submission.objects.create(
-            problem = problem,
+            ticket = ticket,
             user = request.user,
         )
         
         try:
             evaluate_tasks.apply_async(
                 args=[submission.id, serializer.validated_data],
-                time_limit = problem.time_required + 20,#NOTE: This part is incomplete and should not be shipped to prod with users unless tested!
-                soft_time_limit = problem.time_required + 10,
+                time_limit = ticket.time_required + 20,#NOTE: This part is incomplete and should not be shipped to prod with users unless tested!
+                soft_time_limit = ticket.time_required + 10,
             )
         except OperationalError:
             submission.delete()
@@ -137,7 +137,7 @@ class SubmitView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         
-        Problem.objects.filter(id = problem_id).update(submission_count = F('submission_count') + 1)
+        Ticket.objects.filter(id = ticket_id).update(submission_count = F('submission_count') + 1)
 
         return Response({'submission_id': submission.id, 'status': 'pending'}, status=status.HTTP_202_ACCEPTED)
 
@@ -158,7 +158,7 @@ class SubmissionHistoryView(ListAPIView):
     pagination_class = HistoryPagination
 
     def get_queryset(self):
-        return Submission.objects.filter(user = self.request.user).select_related('problem').order_by('-created_at', '-id')
+        return Submission.objects.filter(user = self.request.user).select_related('ticket').order_by('-created_at', '-id')
 
 class CommentView(APIView):
     throttle_scope = 'comment'
@@ -169,10 +169,10 @@ class CommentView(APIView):
 
         return super().get_throttles()
 
-    def get(self, request, problem_id):
-        problem = get_object_or_404(Problem, id = problem_id, status = 'accepted')
+    def get(self, request, ticket_id):
+        ticket = get_object_or_404(Ticket, id = ticket_id, status = 'accepted')
 
-        comments = comments_for_viewer(request.user).filter(problem = problem)
+        comments = comments_for_viewer(request.user).filter(ticket = ticket)
 
         paginator = CommentPagination()
 
@@ -182,13 +182,13 @@ class CommentView(APIView):
 
         return paginator.get_paginated_response(serializer.data)
 
-    def post(self, request, problem_id):
-        problem = get_object_or_404(Problem, id = problem_id, status = 'accepted')
+    def post(self, request, ticket_id):
+        ticket = get_object_or_404(Ticket, id = ticket_id, status = 'accepted')
 
         serializer = WriteAndPatchCommentSerializer(data = request.data)
         serializer.is_valid(raise_exception=True)
 
-        comment = serializer.save(user = request.user, problem = problem)
+        comment = serializer.save(user = request.user, ticket = ticket)
 
         return Response(ReadCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
@@ -197,7 +197,7 @@ class CommentPatchView(APIView):
 
     def patch(self, request, comment_id):
         comment = get_object_or_404(
-            comments_for_viewer(request.user), id = comment_id, user = request.user, problem__status = 'accepted'
+            comments_for_viewer(request.user), id = comment_id, user = request.user, ticket__status = 'accepted'
         )
 
         serializer = WriteAndPatchCommentSerializer(comment, data=request.data, partial=True)
@@ -221,7 +221,7 @@ class LikeView(APIView):
     throttle_scope = 'like'
 
     def post(self, request, comment_id):
-        comment = get_object_or_404(Comment, id = comment_id, problem__status = 'accepted')
+        comment = get_object_or_404(Comment, id = comment_id, ticket__status = 'accepted')
 
         with transaction.atomic():
             _ , created = Like.objects.get_or_create(
@@ -241,7 +241,7 @@ class UnlikeView(APIView):
 
     def delete(self, request, comment_id):
 
-        comment = get_object_or_404(Comment, id = comment_id, problem__status = 'accepted')
+        comment = get_object_or_404(Comment, id = comment_id, ticket__status = 'accepted')
 
         with transaction.atomic():
             deleted , _ = Like.objects.filter(

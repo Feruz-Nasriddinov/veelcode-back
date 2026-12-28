@@ -3,11 +3,11 @@ from django.test import TestCase
 
 from config.testing import SecureAPIClient
 from core.constants import TEST_PASSWORD
-from problems.models import Problem, ProblemFile
+from problems.models import Ticket, TicketFile
 from users.models import User
 
 
-class ProblemsTestCase(TestCase):
+class TicketsTestCase(TestCase):
     client_class = SecureAPIClient
 
     def setUp(self):
@@ -19,7 +19,7 @@ class ProblemsTestCase(TestCase):
         )
         self.client.force_authenticate(self.user)
 
-    def make_problem(self, **overrides):
+    def make_ticket(self, **overrides):
         data = {
             'title': 'Fix the cache',
             'description': 'A broken cache layer',
@@ -32,13 +32,13 @@ class ProblemsTestCase(TestCase):
             'created_by': self.user,
         }
         data.update(overrides)
-        return Problem.objects.create(**data)
+        return Ticket.objects.create(**data)
 
-    def make_problem_with_hidden_tests(self, hidden=None, **overrides):
-        problem = self.make_problem(**overrides)
+    def make_ticket_with_hidden_tests(self, hidden=None, **overrides):
+        ticket = self.make_ticket(**overrides)
         hidden = hidden or {'test_hidden.py': 'def test_a():\n    assert 1\n'}
         for directory, content in hidden.items():
-            ProblemFile.objects.create(
-                problem=problem, directory=directory, content=content, is_hidden=True
+            TicketFile.objects.create(
+                ticket=ticket, directory=directory, content=content, is_hidden=True
             )
-        return problem
+        return ticket

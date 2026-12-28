@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from core.constants import TEST_PASSWORD
 from daily_tasks.models import Choice, Question
-from problems.models import Comment, Problem, ProblemFile
+from problems.models import Comment, Ticket, TicketFile
 from problems.serializers import validate_submission_path
 from problems.services.evaluators import get_evaluator
 from users.models import Submission, User
@@ -22,21 +22,21 @@ class SeedCommandTests(TestCase):
         call_command('seed', stdout=StringIO())
 
     def counts(self):
-        return [model.objects.count() for model in (User, Problem, ProblemFile, Comment, Submission, Question, Choice)]
+        return [model.objects.count() for model in (User, Ticket, TicketFile, Comment, Submission, Question, Choice)]
 
-    def test_every_seeded_problem_can_be_graded(self):
+    def test_every_seeded_ticket_can_be_graded(self):
         self.seed()
 
-        self.assertTrue(Problem.objects.exists())
-        for problem in Problem.objects.prefetch_related('files'):
-            with self.subTest(problem=problem.title):
-                self.assertIsNotNone(get_evaluator(problem))
+        self.assertTrue(Ticket.objects.exists())
+        for ticket in Ticket.objects.prefetch_related('files'):
+            with self.subTest(ticket=ticket.title):
+                self.assertIsNotNone(get_evaluator(ticket))
                 hidden_tests = [
-                    f.directory for f in problem.files.all()
+                    f.directory for f in ticket.files.all()
                     if f.is_hidden and f.directory.endswith('.py') and PurePosixPath(f.directory).name != 'conftest.py'
                 ]
                 self.assertTrue(hidden_tests)
-                for file in problem.files.all():
+                for file in ticket.files.all():
                     self.assertIsNone(validate_submission_path(file.directory), file.directory)
 
     def test_today_has_one_question_per_domain_with_one_correct_choice(self):
@@ -62,4 +62,4 @@ class SeedCommandTests(TestCase):
         with self.assertRaises(CommandError):
             self.seed()
 
-        self.assertFalse(Problem.objects.exists())
+        self.assertFalse(Ticket.objects.exists())

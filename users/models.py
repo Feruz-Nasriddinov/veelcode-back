@@ -6,7 +6,7 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models.functions import Lower
 
-from problems.models import Problem
+from problems.models import Ticket
 
 username_validator = RegexValidator(
     regex=r'^[A-Za-z0-9_.+-]+\Z',
@@ -43,10 +43,10 @@ class Submission(models.Model):
         editable=False
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='submissions')
-    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='submissions')
-    problem_score = models.IntegerField(default=0, null=True, blank=True)
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='submissions')
+    ticket_score = models.IntegerField(default=0, null=True, blank=True)
     code_review_score = models.IntegerField(default=0, null=True, blank=True)
-    problem_version = models.PositiveIntegerField(default=1)
+    ticket_version = models.PositiveIntegerField(default=1)
     status = models.CharField(choices=CHOICES, max_length=7, default='pending')
     error_message = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -55,7 +55,7 @@ class Submission(models.Model):
         indexes = [models.Index(fields = ['user', 'created_at'])]
 
     def __str__(self):
-        return f'{self.user.username}-{self.score}'
+        return f'{self.user.username}-{self.ticket_score}'
 
 class UserLocation(models.Model):
     user = models.OneToOneField(

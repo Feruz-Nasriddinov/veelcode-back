@@ -3,15 +3,15 @@ from django.core.exceptions import ValidationError
 
 from uploader.services import accept_update, reject_update
 
-from .models import Problem, ProblemFile, UpdateProblem
+from .models import Ticket, TicketFile, UpdateTicket
 
-admin.site.register(Problem)
-admin.site.register(ProblemFile)
+admin.site.register(Ticket)
+admin.site.register(TicketFile)
 
 
-@admin.register(UpdateProblem)
-class UpdateProblemAdmin(admin.ModelAdmin):
-    list_display = ['title', 'problem', 'problem_file', 'status', 'created_at']
+@admin.register(UpdateTicket)
+class UpdateTicketAdmin(admin.ModelAdmin):
+    list_display = ['title', 'ticket', 'ticket_file', 'status', 'created_at']
     readonly_fields = ['status', 'new_content']
     actions = ['accept_selected', 'reject_selected']
 

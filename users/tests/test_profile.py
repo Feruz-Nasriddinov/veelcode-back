@@ -16,11 +16,11 @@ class ProfileViewTests(UsersTestCase):
 
         self.assertEqual(self.client.get(self.url).status_code, 401)
 
-    def test_returns_own_submissions_with_problem_info(self):
+    def test_returns_own_submissions_with_ticket_info(self):
         self.user.number_of_done_daily_tasks = 5
         self.user.number_of_correct_daily_tasks = 3
         self.user.save()
-        submission = self.make_submission(score=75)
+        submission = self.make_submission(ticket_score=75)
 
         response = self.client.get(self.url)
 
@@ -37,23 +37,23 @@ class ProfileViewTests(UsersTestCase):
             'language': 'python',
             'framework': 'django',
             'difficulty': 'medium',
-            'score': 75,
+            'ticket_score': 75,
             'created_at': submission.created_at.isoformat().replace('+00:00', 'Z'),
         }])
 
     def test_average_score_counts_only_done_submissions(self):
         for score in (100, 50, 50):
-            self.make_submission(score=score, status='done')
-        self.make_submission(score=0, status='pending')
-        self.make_submission(score=0, status='failed')
-        self.make_submission(user=self.other, score=0, status='done')
+            self.make_submission(ticket_score=score, status='done')
+        self.make_submission(ticket_score=0, status='pending')
+        self.make_submission(ticket_score=0, status='failed')
+        self.make_submission(user=self.other, ticket_score=0, status='done')
 
         response = self.client.get(self.url)
 
         self.assertEqual(response.data['user']['average_score'], 66.67)
 
     def test_average_score_is_null_without_done_submissions(self):
-        self.make_submission(score=0, status='pending')
+        self.make_submission(ticket_score=0, status='pending')
 
         response = self.client.get(self.url)
 
@@ -67,20 +67,20 @@ class ProfileViewTests(UsersTestCase):
         self.assertEqual(response.data['history']['results'], [])
 
     def test_newest_submission_comes_first(self):
-        self.make_submission(score=10, created_at=self.aware(2026, 1, 1))
-        self.make_submission(score=20, created_at=self.aware(2026, 2, 1))
+        self.make_submission(ticket_score=10, created_at=self.aware(2026, 1, 1))
+        self.make_submission(ticket_score=20, created_at=self.aware(2026, 2, 1))
 
         response = self.client.get(self.url)
 
-        self.assertEqual([row['score'] for row in response.data['history']['results']], [20, 10])
+        self.assertEqual([row['ticket_score'] for row in response.data['history']['results']], [20, 10])
 
     def test_same_timestamp_falls_back_to_id(self):
-        first = self.make_submission(id=uuid.UUID(int=2), score=20)
-        self.make_submission(id=uuid.UUID(int=1), score=10, created_at=first.created_at)
+        first = self.make_submission(id=uuid.UUID(int=2), ticket_score=20)
+        self.make_submission(id=uuid.UUID(int=1), ticket_score=10, created_at=first.created_at)
 
         response = self.client.get(self.url)
 
-        self.assertEqual([row['score'] for row in response.data['history']['results']], [20, 10])
+        self.assertEqual([row['ticket_score'] for row in response.data['history']['results']], [20, 10])
 
     def test_query_count_does_not_grow_with_submissions(self):
         for _ in range(5):

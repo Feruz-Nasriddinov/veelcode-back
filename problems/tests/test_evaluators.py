@@ -4,21 +4,21 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
-from problems.models import ProblemFile
+from problems.models import TicketFile
 
-from .base import ProblemsTestCase
+from .base import TicketsTestCase
 
 
-class EvaluatorTestCase(ProblemsTestCase):
+class EvaluatorTestCase(TicketsTestCase):
     def run_evaluation(
-        self, files=None, problem=None, report=None, grader_state=None, runner_state=None,
+        self, files=None, ticket=None, report=None, grader_state=None, runner_state=None,
         wait_exc=None, reload_exc=None, run_exc=None, network_exc=None, from_env_exc=None,
     ):
         import docker as real_docker
 
         from problems.services.evaluators import evaluate
 
-        problem = problem or self.make_problem_with_hidden_tests()
+        ticket = ticket or self.make_ticket_with_hidden_tests()
         grader = MagicMock(name='grader')
         grader.attrs = {'State': grader_state or {'Running': False, 'ExitCode': 0}}
         if wait_exc is not None:
@@ -53,11 +53,11 @@ class EvaluatorTestCase(ProblemsTestCase):
             self.client.networks.create.side_effect = network_exc
             self.network = self.client.networks.create.return_value
             self.network.name = 'veelcode-net'
-            return evaluate(files or {'main.py': 'x = 1'}, problem.id)
+            return evaluate(files or {'main.py': 'x = 1'}, ticket.id)
 
 
-class EvaluatorDispatchTests(ProblemsTestCase):
-    def test_each_supported_problem_type_gets_its_evaluator(self):
+class EvaluatorDispatchTests(TicketsTestCase):
+    def test_each_supported_ticket_type_gets_its_evaluator(self):
         from problems.services.evaluators import (
             DevOpsEvaluator,
             DjangoEvaluator,
@@ -75,16 +75,16 @@ class EvaluatorDispatchTests(ProblemsTestCase):
         ]
         for field, framework, expected in cases:
             with self.subTest(field=field, framework=framework):
-                problem = self.make_problem(field=field, framework=framework)
-                self.assertIsInstance(get_evaluator(problem), expected)
+                ticket = self.make_ticket(field=field, framework=framework)
+                self.assertIsInstance(get_evaluator(ticket), expected)
 
     @patch('problems.services.evaluators.base.docker')
-    def test_an_unsupported_problem_type_never_starts_a_container(self, docker_mod):
+    def test_an_unsupported_ticket_type_never_starts_a_container(self, docker_mod):
         from problems.services.evaluators import evaluate
 
-        problem = self.make_problem_with_hidden_tests(field='backend', framework='spring boot')
+        ticket = self.make_ticket_with_hidden_tests(field='backend', framework='spring boot')
 
-        result = evaluate({'main.py': 'x = 1'}, problem.id)
+        result = evaluate({'main.py': 'x = 1'}, ticket.id)
 
         self.assertEqual(result, {'percentage': 0, 'status': 'unsupported'})
         docker_mod.from_env.assert_not_called()
@@ -126,12 +126,12 @@ class BackendEvaluatorTests(EvaluatorTestCase):
         self.assertNotIn('test_hidden.py', self.calls['runner']['mounts']['/src'])
 
     def test_only_hidden_test_modules_are_passed_to_pytest(self):
-        problem = self.make_problem_with_hidden_tests({
+        ticket = self.make_ticket_with_hidden_tests({
             'tests/conftest.py': 'x', 'tests/test_hidden.py': 'x', 'tests/data.json': '{}',
         })
-        ProblemFile.objects.create(problem=problem, directory='test_visible.py', content='x')
+        TicketFile.objects.create(ticket=ticket, directory='test_visible.py', content='x')
 
-        self.run_evaluation(problem=problem)
+        self.run_evaluation(ticket=ticket)
 
         command = self.calls['grader']['command']
         self.assertEqual(command[command.index('--') + 1:], ['tests/test_hidden.py'])
@@ -301,23 +301,23 @@ class BackendEvaluatorTests(EvaluatorTestCase):
         self.client.containers.run.assert_not_called()
 
     @patch('problems.services.evaluators.base.docker')
-    def test_a_problem_without_hidden_tests_never_starts_a_container(self, docker_mod):
+    def test_a_ticket_without_hidden_tests_never_starts_a_container(self, docker_mod):
         from problems.services.evaluators import evaluate
 
-        problem = self.make_problem_with_hidden_tests({'conftest.py': 'x', 'data.json': '{}'})
+        ticket = self.make_ticket_with_hidden_tests({'conftest.py': 'x', 'data.json': '{}'})
 
-        result = evaluate({'app.py': 'x = 1'}, problem.id)
+        result = evaluate({'app.py': 'x = 1'}, ticket.id)
 
         self.assertEqual(result, {'percentage': 0, 'status': 'no_tests'})
         docker_mod.from_env.return_value.containers.run.assert_not_called()
 
 
 class FrontendEvaluatorTests(EvaluatorTestCase):
-    def make_frontend_problem(self, framework):
-        return self.make_problem_with_hidden_tests(field='frontend', framework=framework)
+    def make_frontend_ticket(self, framework):
+        return self.make_ticket_with_hidden_tests(field='frontend', framework=framework)
 
     def test_the_browser_grader_is_pointed_at_the_app(self):
-        self.run_evaluation(problem=self.make_frontend_problem('react'))
+        self.run_evaluation(ticket=self.make_frontend_ticket('react'))
 
         command = self.calls['grader']['command']
         app_url = self.calls['grader']['kwargs']['environment']['APP_URL']
@@ -325,7 +325,7 @@ class FrontendEvaluatorTests(EvaluatorTestCase):
         self.assertEqual(self.calls['grader']['image'], 'veelcode-frontend-grader')
 
     def test_both_containers_share_a_private_network_without_internet(self):
-        self.run_evaluation(problem=self.make_frontend_problem('react'))
+        self.run_evaluation(ticket=self.make_frontend_ticket('react'))
 
         self.assertTrue(self.client.networks.create.call_args.kwargs['internal'])
         for role in ('runner', 'grader'):
@@ -334,15 +334,15 @@ class FrontendEvaluatorTests(EvaluatorTestCase):
                 self.assertNotIn('network_mode', self.calls[role]['kwargs'])
 
     def test_the_submission_is_mounted_read_only(self):
-        self.run_evaluation(problem=self.make_frontend_problem('next.js'))
+        self.run_evaluation(ticket=self.make_frontend_ticket('next.js'))
 
         self.assertEqual(self.calls['runner']['kwargs']['volumes'].popitem()[1]['mode'], 'ro')
         self.assertEqual(self.calls['runner']['image'], 'veelcode-frontend-runner')
 
     def test_react_and_next_build_differently(self):
-        self.run_evaluation(problem=self.make_frontend_problem('react'))
+        self.run_evaluation(ticket=self.make_frontend_ticket('react'))
         react_command = ' '.join(self.calls['runner']['command'])
-        self.run_evaluation(problem=self.make_frontend_problem('next.js'))
+        self.run_evaluation(ticket=self.make_frontend_ticket('next.js'))
         next_command = ' '.join(self.calls['runner']['command'])
 
         self.assertIn('vite build', react_command)
@@ -352,21 +352,21 @@ class FrontendEvaluatorTests(EvaluatorTestCase):
 class DevOpsEvaluatorTests(EvaluatorTestCase):
     def setUp(self):
         super().setUp()
-        self.problem = self.make_problem_with_hidden_tests(field='devops')
+        self.ticket = self.make_ticket_with_hidden_tests(field='devops')
 
     def test_no_user_code_is_run(self):
-        self.run_evaluation({'Dockerfile': 'FROM python'}, problem=self.problem)
+        self.run_evaluation({'Dockerfile': 'FROM python'}, ticket=self.ticket)
 
         self.assertNotIn('runner', self.calls)
         self.client.networks.create.assert_not_called()
 
     def test_the_grader_has_no_network(self):
-        self.run_evaluation(problem=self.problem)
+        self.run_evaluation(ticket=self.ticket)
 
         self.assertEqual(self.calls['grader']['kwargs']['network_mode'], 'none')
 
     def test_the_submission_is_mounted_read_only_next_to_the_hidden_tests(self):
-        self.run_evaluation({'Dockerfile': 'FROM python'}, problem=self.problem)
+        self.run_evaluation({'Dockerfile': 'FROM python'}, ticket=self.ticket)
 
         volumes = {spec['bind']: spec['mode'] for spec in self.calls['grader']['kwargs']['volumes'].values()}
         self.assertEqual(volumes, {'/grader': 'rw', '/submission': 'ro'})
@@ -379,7 +379,7 @@ class EvaluatorLabelTests(EvaluatorTestCase):
         import time
 
         before = time.time()
-        self.run_evaluation(problem=self.make_problem_with_hidden_tests(time_required=30))
+        self.run_evaluation(ticket=self.make_ticket_with_hidden_tests(time_required=30))
 
         labels = [self.calls[role]['kwargs']['labels'] for role in ('runner', 'grader')]
         labels.append(self.client.networks.create.call_args.kwargs['labels'])
