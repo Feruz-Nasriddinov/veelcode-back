@@ -199,7 +199,7 @@ class EvaluationBudgetTests(TicketsTestCase):
 
         with patch('problems.views.evaluate_tasks.apply_async') as apply_async:
             self.client.post(
-                f'/api/tickets/{ticket.id}/submit/', {'main.py': 'print(1)'}, format='json'
+                f'/api/tickets/{ticket.id}/submit/', {'files': {'main.py': 'print(1)'}}, format='json'
             )
 
         container_budget = ticket.time_required + CONTAINER_TIMEOUT_GRACE

@@ -404,13 +404,13 @@ class TicketDetailCommentCountTests(CommentViewTestCase):
         self.assertNotIn('comments', self.get_detail())
 
     def test_query_count_does_not_grow_with_comments(self):
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(3):
             self.get_detail()
 
         for i in range(5):
             self.make_comment(text=f'c{i}')
 
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(3):
             self.get_detail()
 
 

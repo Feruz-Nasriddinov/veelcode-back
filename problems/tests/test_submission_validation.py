@@ -15,7 +15,7 @@ class SubmissionValidationTests(TicketsTestCase):
 
     def submit(self, payload):
         with patch('problems.views.evaluate_tasks.apply_async') as delay:
-            response = self.client.post(self.url(self.ticket.id), payload, format='json')
+            response = self.client.post(self.url(self.ticket.id), {'files': payload}, format='json')
         return response, delay
 
     def assertRejected(self, payload):
@@ -62,11 +62,17 @@ class SubmissionValidationTests(TicketsTestCase):
         self.assertEqual(Submission.objects.count(), 0)
         delay.assert_not_called()
 
+    def test_missing_files_key_is_rejected(self):
+        self.assertRawRejected('{}')
+
+    def test_non_object_body_is_rejected(self):
+        self.assertRawRejected('["main.py"]')
+
     def test_lone_surrogate_content_is_rejected(self):
-        self.assertRawRejected('{"main.py": "\\ud800"}')
+        self.assertRawRejected('{"files": {"main.py": "\\ud800"}}')
 
     def test_lone_surrogate_path_is_rejected(self):
-        self.assertRawRejected('{"ma\\ud800in.py": "x = 1"}')
+        self.assertRawRejected('{"files": {"ma\\ud800in.py": "x = 1"}}')
 
     def test_a_file_and_a_folder_with_the_same_path_are_rejected(self):
         self.assertRejected({'app': 'x = 1', 'app/views.py': 'x = 1'})

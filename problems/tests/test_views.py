@@ -96,8 +96,13 @@ class TicketDetailViewTests(TicketsTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['title'], 'Fix the cache')
         self.assertEqual(response.data['source'], 'https://github.com/acme/cache-service')
+        self.assertFalse(response.data['is_code_review'])
+        self.assertEqual(response.data['pull_requests'], [])
         self.assertEqual(len(response.data['files']), 1)
         self.assertEqual(response.data['files'][0]['directory'], 'app/views.py')
+        self.assertIsNone(response.data['files'][0]['pull_request_id'])
+        self.assertFalse(response.data['files'][0]['is_new'])
+        self.assertFalse(response.data['files'][0]['is_modified'])
 
     def test_hidden_test_files_are_not_sent(self):
         ticket = self.make_ticket()
@@ -139,7 +144,7 @@ class SubmitViewTests(TicketsTestCase):
         ticket = self.make_ticket()
 
         response = self.client.post(
-            self.url(ticket.id), {'main.py': 'print(1)'}, format='json'
+            self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json'
         )
 
         self.assertEqual(response.status_code, 202)
@@ -153,7 +158,7 @@ class SubmitViewTests(TicketsTestCase):
     def test_queues_the_evaluation_task(self, delay):
         ticket = self.make_ticket()
 
-        self.client.post(self.url(ticket.id), {'main.py': 'print(1)'}, format='json')
+        self.client.post(self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json')
 
         delay.assert_called_once()
 
@@ -169,7 +174,7 @@ class SubmitViewTests(TicketsTestCase):
         ticket = self.make_ticket(status='pending')
 
         response = self.client.post(
-            self.url(ticket.id), {'main.py': 'print(1)'}, format='json'
+            self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json'
         )
 
         self.assertEqual(response.status_code, 400)
@@ -180,7 +185,7 @@ class SubmitViewTests(TicketsTestCase):
         ticket = self.make_ticket(status='rejected')
 
         response = self.client.post(
-            self.url(ticket.id), {'main.py': 'print(1)'}, format='json'
+            self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json'
         )
 
         self.assertEqual(response.status_code, 400)
@@ -194,7 +199,7 @@ class SubmitViewTests(TicketsTestCase):
         ticket = self.make_ticket()
 
         response = self.client.post(
-            self.url(ticket.id), {'main.py': 'print(1)'}, format='json'
+            self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json'
         )
 
         self.assertEqual(response.status_code, 503)
@@ -206,8 +211,8 @@ class SubmitViewTests(TicketsTestCase):
     def test_a_queued_submission_bumps_the_submission_count(self, apply_async):
         ticket = self.make_ticket()
 
-        self.client.post(self.url(ticket.id), {'main.py': 'print(1)'}, format='json')
-        self.client.post(self.url(ticket.id), {'main.py': 'print(2)'}, format='json')
+        self.client.post(self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json')
+        self.client.post(self.url(ticket.id), {'files': {'main.py': 'print(2)'}}, format='json')
 
         ticket.refresh_from_db()
         self.assertEqual(ticket.submission_count, 2)
@@ -216,7 +221,7 @@ class SubmitViewTests(TicketsTestCase):
     def test_a_refused_submission_does_not_bump_the_submission_count(self, apply_async):
         ticket = self.make_ticket()
 
-        self.client.post(self.url(ticket.id), {'../escape.py': 'x'}, format='json')
+        self.client.post(self.url(ticket.id), {'files': {'../escape.py': 'x'}}, format='json')
 
         ticket.refresh_from_db()
         self.assertEqual(ticket.submission_count, 0)
@@ -225,7 +230,7 @@ class SubmitViewTests(TicketsTestCase):
     def test_time_limits_come_from_the_ticket(self, apply_async):
         ticket = self.make_ticket(time_required=300)
 
-        self.client.post(self.url(ticket.id), {'main.py': 'print(1)'}, format='json')
+        self.client.post(self.url(ticket.id), {'files': {'main.py': 'print(1)'}}, format='json')
 
         self.assertEqual(apply_async.call_args.kwargs['time_limit'], 320)
         self.assertEqual(apply_async.call_args.kwargs['soft_time_limit'], 310)
@@ -375,7 +380,7 @@ class SubmitQueueLimitTests(TicketsTestCase):
     def submit(self, ticket):
         with patch('problems.views.evaluate_tasks.apply_async'):
             return self.client.post(
-                f'/api/tickets/{ticket.id}/submit/', {'main.py': 'x = 1'}, format='json'
+                f'/api/tickets/{ticket.id}/submit/', {'files': {'main.py': 'x = 1'}}, format='json'
             )
 
     def test_a_user_cannot_have_more_than_two_pending_submissions(self):

@@ -8,11 +8,6 @@ from rest_framework.settings import api_settings
 from .models import Comment, PullRequest, Ticket, TicketFile, UpdateTicket
 
 
-class PRSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = PullRequest
-        fields = ['id', 'title', 'description']
-
 class PRAnswerSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     is_mergeable = serializers.BooleanField()
@@ -37,10 +32,26 @@ class WriteAndPatchCommentSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
 
 class TicketFileSerializer(serializers.ModelSerializer):
+    pull_request_id = serializers.CharField(read_only=True)
+
     class Meta:
         model = TicketFile
-        fields = ['id', 'directory', 'content', 'is_new', 'is_modified']
+        fields = ['id', 'pull_request_id', 'directory', 'content', 'is_new', 'is_modified']
         read_only_fields = ['id']
+
+class PRSerializer(serializers.ModelSerializer):
+    pr_files = TicketFileSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = PullRequest
+        fields = ['id', 'title', 'description', 'pr_files']
+
+class PRUploadSerializer(serializers.ModelSerializer):
+    pr_files = TicketFileSerializer(many=True)
+    
+    class Meta:
+        model = PullRequest
+        fields = ['id', 'title', 'description', 'is_mergeable', 'pr_files']
 
 class TicketFileUploadSerializer(TicketFileSerializer):
     class Meta(TicketFileSerializer.Meta):
@@ -102,7 +113,7 @@ class TicketWithFilesAndPullRequestsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Ticket
-        fields = ['id', 'title', 'description', 'pull_requests', 'files', 'difficulty', 'field', 'language', 'framework', 'comment_count', 'source']
+        fields = ['id', 'title', 'description', 'is_code_review', 'pull_requests', 'files', 'difficulty', 'field', 'language', 'framework', 'comment_count', 'source']
 
 class TicketSerializer(serializers.ModelSerializer):
     class Meta:
