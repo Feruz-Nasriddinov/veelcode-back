@@ -6,7 +6,7 @@
 
 Veelcode tests practical engineering skills: reading code you didn't write, debugging, and extending an existing system. Challenges are grouped by domain (backend, frontend, DevOps), not by programming language.
 
-This repository is the **Django REST API backend**. It handles cookie-based JWT auth, tickets and comments, ticket authoring, daily multiple-choice questions, and grading submissions in isolated Docker containers through Celery.
+This repository is the **Django REST API backend**. It handles cookie-based JWT auth, coding tickets and code-review tickets, comments, ticket authoring, daily multiple-choice questions, and grading coding submissions in isolated Docker containers through Celery.
 
 ---
 
@@ -31,7 +31,7 @@ veelcode-back/
 ├── config/                  # Settings, root URLs, Celery app, WSGI/ASGI, request size middleware
 ├── authentication/          # Signup, login, OAuth, refresh, logout, CSRF; cookie JWT auth class
 ├── users/                   # Custom User, Submission, UserLocation, SocialAccount; profile + activity
-├── problems/                # Tickets, comments, likes, submitting, grading
+├── problems/                # Tickets, pull requests, comments, likes, submitting, grading
 │   ├── services/evaluators/ # One evaluator per field (backend / frontend / devops)
 │   └── management/commands/seed.py
 ├── uploader/                # Ticket authoring endpoints (no models of its own)
@@ -76,13 +76,13 @@ The OpenAPI schema is at `GET /api/schema` and Swagger UI at `GET /api/docs`. Bo
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/tickets/` | Accepted tickets, most-submitted first. Paginated (20 per page). |
-| `GET` | `/api/tickets/<ticket_id>/` | Ticket with its visible files and `comment_count`. Hidden test files are never returned. |
-| `POST` | `/api/tickets/<ticket_id>/submit/` | Body is a JSON object mapping file paths to file contents. Returns `202` with `submission_id`. Returns `400` if the ticket isn't accepted, `429` if too many submissions are pending, `503` if the queue is down. |
-| `GET` | `/api/tickets/<submission_id>/score/` | Status, `ticket_score` and `ticket_version` of one of your submissions. Note: takes a **submission** id, not a ticket id. |
-| `GET` | `/api/tickets/history/` | Your submissions, newest first. Paginated. |
+| `GET` | `/api/tickets/` | Accepted tickets, most-submitted first. Paginated (20 per page). Includes `is_code_review`. |
+| `GET` | `/api/tickets/<ticket_id>/` | Ticket with `is_code_review`, its visible `files`, `pull_requests`, and `comment_count`. Each file has `id`, `pull_request_id` (or `null` if unlinked), `directory`, `content`, `is_new`, and `is_modified`. Each pull request has `id`, `title`, `description`, and its visible `pr_files`; `is_mergeable` is not returned. Hidden test files are never returned in either list. |
+| `POST` | `/api/tickets/<ticket_id>/submit/` | Coding tickets: body `{"files": {"<path>": "<content>"}}`; returns `202` with `submission_id` and `status: "pending"`. Code-review tickets (`is_code_review` is true): body `{"code_review": [{"id": "<pull_request_id>", "is_mergeable": true}]}` with exactly one answer per pull request; graded immediately and returns `201` with the completed submission (`status: "done"`, `ticket_score: null`, and `code_review_score` set to the number of correct answers). Returns `400` if the ticket isn't accepted or the input is invalid; coding submissions also return `429` if too many are pending and `503` if the queue is down. |
+| `GET` | `/api/tickets/<submission_id>/score/` | Status, `ticket_score` (`null` for code reviews), `code_review_score`, `ticket_version`, and nested `ticket` of one of your submissions. Note: takes a **submission** id, not a ticket id. |
+| `GET` | `/api/tickets/history/` | Your submissions, newest first, with `ticket_score` and `code_review_score`. Paginated. |
 
-Submission limits (`config/settings.py`): at most 200 files, paths up to 255 characters, 1 MB total. Paths must be relative, use `/`, and can't contain `..` or `:`. A file and a folder can't share a path. At most 2 pending submissions per user and 20 overall are allowed, counting submissions from the last 10 minutes.
+File submission limits (`config/settings.py`): at most 200 files, paths up to 255 characters, 1 MB total. Paths must be relative, use `/`, and can't contain `..` or `:`. A file and a folder can't share a path. For coding submissions, at most 2 pending submissions per user and 20 overall are allowed, counting submissions from the last 10 minutes. Code-review submissions complete immediately and don't count toward the pending limit.
 
 ### Comments and likes
 
@@ -101,7 +101,7 @@ Comments and likes only work on accepted tickets. Reading, posting, editing, lik
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/users/profile/` | `user`: your `id`, `username`, `number_of_done_daily_tasks`, `number_of_correct_daily_tasks` and `average_score` over `done` submissions (`null` if there are none). `history`: your paginated submissions with language, framework, difficulty and `ticket_score`, newest first. |
+| `GET` | `/api/users/profile/` | `user`: your `id`, `username`, `number_of_done_daily_tasks`, `number_of_correct_daily_tasks` and `average_score` over `done` submissions with a `ticket_score` (`null` if there are none). `history`: your paginated submissions with language, framework, difficulty, `ticket_score` (`null` for code reviews), `code_review_score`, and `created_at`, newest first. |
 | `GET` | `/api/users/profile/activity/?year=YYYY` | Submissions per day for a year, counted in your timezone. `year` runs from 2026 to the current year. |
 
 ### Daily tasks — `/api/daily-tasks/`
@@ -119,7 +119,7 @@ Questions are written in the Django admin: one question per domain per date, and
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/uploader/ticket/` | Create a ticket (`title`, `description`, `difficulty`, `field`, `language`, `framework`, `source`). It starts as `pending`. |
+| `POST` | `/api/uploader/ticket/` | Create a ticket (`title`, `description`, `difficulty`, `field`, `language`, `framework`, `source`, optional `is_code_review`, default `false`). It starts as `pending`. |
 | `POST` | `/api/uploader/ticket/<ticket_id>/content/` | Add files to your own pending ticket in one request: `{"<path>": {"content": "...", "is_hidden": false}}`. All or nothing. Returns `[{id, directory, is_hidden}]`. |
 | `POST` | `/api/uploader/content/<ticket_file_id>/update/` | Propose new content for a file in your ticket (`title`, `new_content`). Saved as a pending `UpdateTicket`; the file itself isn't changed until an admin accepts it. |
 | `GET` | `/api/uploader/history/` | Update proposals on your tickets, newest first, with their `status`. Paginated. |
@@ -207,13 +207,17 @@ All calls go through one axios client (`src/api/client.ts` in the frontend repo)
 5. **Work:** the view or a service function reads and writes the database.
 6. **Response:** JSON, plus any `Set-Cookie` headers. The browser gets it back through Render and Vercel.
 
-**Submissions** don't wait for grading. `POST /api/tickets/<id>/submit/` saves the submission, puts a grading job on the Celery queue in Redis, and returns `202` with a `submission_id`. A Celery worker runs the tests in Docker (see [Code Evaluation Pipeline](#code-evaluation-pipeline)), and the frontend polls `GET /api/tickets/<submission_id>/score/` for the result.
+**Coding submissions** don't wait for grading. `POST /api/tickets/<id>/submit/` validates `files`, saves the submission, puts a grading job on the Celery queue in Redis, and returns `202` with a `submission_id`. A Celery worker runs the tests in Docker (see [Code Evaluation Pipeline](#code-evaluation-pipeline)), and the frontend polls `GET /api/tickets/<submission_id>/score/` for the result.
+
+**Code-review submissions** (`is_code_review=true`) are graded synchronously in the submit view. The request supplies a mergeability answer for every pull request and immediately returns `201` with the completed submission, without using Celery or Docker.
 
 ---
 
 ## Code Evaluation Pipeline
 
-1. `POST /api/tickets/<id>/submit/` validates the files, creates a `Submission` with `status=pending`, queues the Celery task `evaluate_tasks`, and increases the ticket's `submission_count`.
+This pipeline applies to coding tickets (`is_code_review=false`). Code-review tickets are scored immediately by the submit endpoint (see [Tickets and submissions](#tickets-and-submissions--apitickets)).
+
+1. `POST /api/tickets/<id>/submit/` validates `files`, creates a `Submission` with `status=pending`, queues the Celery task `evaluate_tasks`, and increases the ticket's `submission_count`.
 2. The task picks an evaluator by the ticket's `field` + `framework` (`problems/services/evaluators/__init__.py`):
    - **Backend (Django / DRF):** the user's app runs in a `django-evaluator` container (`migrate`, then `runserver`). The hidden tests run in a separate `veelcode-backend-grader` container and call the app over HTTP.
    - **Frontend (React / Next.js):** the app is built and served in `veelcode-frontend-runner` (Vite build, or `next build` + `next start`). Hidden Playwright tests run from `veelcode-frontend-grader`.
@@ -392,11 +396,13 @@ Defined in `config/settings.py` under `REST_FRAMEWORK.DEFAULT_THROTTLE_RATES`, a
 
 **`users.SocialAccount`** — `user`, `provider` (`google` / `github`), `provider_user_id`, `created_at`. One row per provider account.
 
-**`users.Submission`** — `id` (UUID), `user`, `ticket`, `ticket_score` (0–100), `ticket_version` (the ticket version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
+**`users.Submission`** — `id` (UUID), `user`, `ticket`, `ticket_score` (0–100 for coding submissions; `null` for code reviews), `code_review_score` (number of correct mergeability answers for code reviews; defaults to `0`), `ticket_version` (the ticket version it was graded against), `status` (`pending` / `done` / `failed`), `error_message`, `created_at`.
 
-**`problems.Ticket`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `rejected_at` (set when the status becomes rejected, cleared otherwise), `created_by` (`PROTECT`: a user who created tickets can't be deleted), `created_at`.
+**`problems.Ticket`** — `id` (UUID), `title`, `description`, `difficulty` (easy/medium/hard), `field` (backend/frontend/devops), `language`, `framework`, `source` (public GitHub repo URL, or a description of the private repo; max 255 characters), `time_required` (seconds, default 0), `status` (pending/accepted/rejected), `submission_count`, `version` (starts at 1, +1 per accepted update), `is_code_review` (default `false`), `rejected_at` (set when the status becomes rejected, cleared otherwise), `created_by` (`PROTECT`: a user who created tickets can't be deleted), `created_at`.
 
-**`problems.TicketFile`** — `id` (UUID), `ticket`, `directory` (file path), `content`, `is_hidden` (hidden test files, never sent to users).
+**`problems.PullRequest`** — `id` (UUID), `ticket`, `title`, `description`, `is_mergeable` (default `false`). Deleting a ticket deletes its pull requests.
+
+**`problems.TicketFile`** — `id` (UUID), `ticket`, `pull_request` (optional; cleared if the pull request is deleted), `directory` (file path), `content`, `is_new` and `is_modified` (change flags, default `false`), `is_hidden` (hidden test files, never sent to users).
 
 **`problems.UpdateTicket`** — a proposed change: `id` (UUID), `title`, `ticket`, `ticket_file`, `new_content`, `status` (pending/accepted/rejected), `created_at`.
 
