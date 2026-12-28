@@ -36,7 +36,14 @@ class UploadTicketViewTests(UploaderTestCase):
         response = self.client.post(UPLOAD_URL, self.payload(), format='json')
 
         ticket = Ticket.objects.get()
-        self.assertEqual(response.data, {'id': str(ticket.id), **self.payload()})
+        self.assertEqual(response.data, {'id': str(ticket.id), 'is_code_review': False, **self.payload()})
+
+    def test_uploader_can_mark_a_ticket_as_code_review(self):
+        response = self.client.post(UPLOAD_URL, self.payload(is_code_review=True), format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(Ticket.objects.get().is_code_review)
+        self.assertTrue(response.data['is_code_review'])
 
     def test_missing_fields_are_rejected(self):
         response = self.client.post(UPLOAD_URL, {'title': 'Only a title'}, format='json')

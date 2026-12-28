@@ -85,8 +85,18 @@ class SubmissionModelTests(UsersTestCase):
         submission = Submission.objects.create(user=self.user, ticket=self.ticket)
 
         self.assertEqual(submission.ticket_score, 0)
+        self.assertEqual(submission.code_review_score, 0)
         self.assertEqual(submission.status, 'pending')
         self.assertIsNone(submission.error_message)
+
+    def test_code_review_submission_can_have_no_ticket_score(self):
+        submission = Submission.objects.create(
+            user=self.user, ticket=self.ticket, status='done', ticket_score=None, code_review_score=2
+        )
+
+        submission.refresh_from_db()
+        self.assertIsNone(submission.ticket_score)
+        self.assertEqual(submission.code_review_score, 2)
 
     def test_str(self):
         submission = self.make_submission(ticket_score=80)

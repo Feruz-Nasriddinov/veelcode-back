@@ -38,6 +38,7 @@ class ProfileViewTests(UsersTestCase):
             'framework': 'django',
             'difficulty': 'medium',
             'ticket_score': 75,
+            'code_review_score': 0,
             'created_at': submission.created_at.isoformat().replace('+00:00', 'Z'),
         }])
 
@@ -58,6 +59,17 @@ class ProfileViewTests(UsersTestCase):
         response = self.client.get(self.url)
 
         self.assertIsNone(response.data['user']['average_score'])
+
+    def test_code_review_submissions_show_code_review_score(self):
+        submission = self.make_submission(ticket_score=None, code_review_score=2)
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.data['user']['average_score'])
+        row = response.data['history']['results'][0]
+        self.assertEqual(row['id'], str(submission.id))
+        self.assertIsNone(row['ticket_score'])
+        self.assertEqual(row['code_review_score'], 2)
 
     def test_excludes_other_users_submissions(self):
         self.make_submission(user=self.other)
