@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from daily_tasks.models import Choice, Question
-from problems.models import Comment, Like, Ticket, TicketFile, UpdateTicket
+from problems.models import Comment, Like, PullRequest, Ticket, TicketFile, UpdateTicket
 from users.models import SocialAccount, Submission, User, UserLocation
 
 TIMEZONES = [
@@ -1093,6 +1093,748 @@ TICKETS = [
     },
 ]
 
+CODE_REVIEW_TICKETS = [
+    {
+        'title': 'Cache invalidation misses updated profiles',
+        'description': 'Two pull requests change the profile cache in the accounts service. Decide which one is safe to merge.',
+        'difficulty': 'easy', 'field': 'backend', 'language': 'python', 'framework': 'django',
+        'source': 'https://github.com/acme/profile-service',
+        'files': {
+            'README.md': (
+                '# Profile service\n'
+                '\n'
+                'Review the pull requests against `profiles/`.\n'
+                'Profiles are cached for five minutes and must not serve stale data after a save.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Add per-user profile cache',
+                'description': 'Caches serialized profiles for five minutes.',
+                'is_mergeable': False,
+                'files': {
+                    'profiles/cache.py': {
+                        'content': (
+                            'from django.core.cache import cache\n'
+                            '\n'
+                            '\n'
+                            'def get_cached_profile(user_id, loader):\n'
+                            '    key = f"profile:{user_id}"\n'
+                            '    profile = cache.get(key)\n'
+                            '    if profile is None:\n'
+                            '        profile = loader(user_id)\n'
+                            '        cache.set(key, profile, timeout=300)\n'
+                            '    return profile\n'
+                            '\n'
+                            '\n'
+                            'def invalidate_profile(user_id):\n'
+                            '    cache.delete(f"profile:{user_id}")\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                    'profiles/views.py': {
+                        'content': (
+                            'from django.http import JsonResponse\n'
+                            '\n'
+                            'from .cache import get_cached_profile\n'
+                            'from .models import Profile\n'
+                            '\n'
+                            '\n'
+                            'def profile_detail(request, user_id):\n'
+                            '    data = get_cached_profile(\n'
+                            '        user_id, lambda pk: Profile.objects.get(user_id=pk).data\n'
+                            '    )\n'
+                            '    return JsonResponse(data)\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Invalidate cache when a profile is saved',
+                'description': 'Connects a post_save receiver that clears the cached profile.',
+                'is_mergeable': True,
+                'files': {
+                    'profiles/signals.py': {
+                        'content': (
+                            'from django.db.models.signals import post_save\n'
+                            'from django.dispatch import receiver\n'
+                            '\n'
+                            'from .cache import invalidate_profile\n'
+                            'from .models import Profile\n'
+                            '\n'
+                            '\n'
+                            '@receiver(post_save, sender=Profile)\n'
+                            'def clear_profile_cache(sender, instance, **kwargs):\n'
+                            '    invalidate_profile(instance.user_id)\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                    'profiles/apps.py': {
+                        'content': (
+                            'from django.apps import AppConfig\n'
+                            '\n'
+                            '\n'
+                            'class ProfilesConfig(AppConfig):\n'
+                            '    name = "profiles"\n'
+                            '\n'
+                            '    def ready(self):\n'
+                            '        from . import signals\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Review changes to the orders API',
+        'description': 'Three pull requests touch the orders service. Merge only the changes that are safe for production.',
+        'difficulty': 'medium', 'field': 'backend', 'language': 'python', 'framework': 'django rest framework',
+        'source': 'https://github.com/acme/orders-api',
+        'files': {
+            'README.md': (
+                '# Orders API\n'
+                '\n'
+                'Review the three pull requests for the orders service.\n'
+                'Order records contain internal cost data that must not be exposed to customers.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Add bounded page size parameter',
+                'description': 'Lets clients choose a page size up to 100 rows.',
+                'is_mergeable': True,
+                'files': {
+                    'orders/pagination.py': {
+                        'content': (
+                            'from rest_framework.pagination import PageNumberPagination\n'
+                            '\n'
+                            '\n'
+                            'class OrderPagination(PageNumberPagination):\n'
+                            '    page_size = 20\n'
+                            '    page_size_query_param = "page_size"\n'
+                            '    max_page_size = 100\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                    'orders/views.py': {
+                        'content': (
+                            'from rest_framework.viewsets import ReadOnlyModelViewSet\n'
+                            '\n'
+                            'from .models import Order\n'
+                            'from .pagination import OrderPagination\n'
+                            'from .serializers import OrderSerializer\n'
+                            '\n'
+                            '\n'
+                            'class OrderViewSet(ReadOnlyModelViewSet):\n'
+                            '    serializer_class = OrderSerializer\n'
+                            '    pagination_class = OrderPagination\n'
+                            '\n'
+                            '    def get_queryset(self):\n'
+                            '        status = self.request.query_params.get("status")\n'
+                            '        queryset = Order.objects.order_by("-created_at", "-id")\n'
+                            '        return queryset.filter(status=status) if status else queryset\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Include internal cost in order serializer',
+                'description': 'Adds cost_price to the order payload for client-side totals.',
+                'is_mergeable': False,
+                'files': {
+                    'orders/serializers.py': {
+                        'content': (
+                            'from rest_framework import serializers\n'
+                            '\n'
+                            'from .models import Order\n'
+                            '\n'
+                            '\n'
+                            'class OrderSerializer(serializers.ModelSerializer):\n'
+                            '    class Meta:\n'
+                            '        model = Order\n'
+                            '        fields = ["id", "status", "total", "cost_price", "created_at"]\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Index orders by status and creation time',
+                'description': 'Adds a composite index for the filtered orders list query.',
+                'is_mergeable': True,
+                'files': {
+                    'orders/models.py': {
+                        'content': (
+                            'from django.db import models\n'
+                            '\n'
+                            '\n'
+                            'class Order(models.Model):\n'
+                            '    status = models.CharField(max_length=20)\n'
+                            '    total = models.DecimalField(max_digits=10, decimal_places=2)\n'
+                            '    cost_price = models.DecimalField(max_digits=10, decimal_places=2)\n'
+                            '    created_at = models.DateTimeField(auto_now_add=True)\n'
+                            '\n'
+                            '    class Meta:\n'
+                            '        indexes = [\n'
+                            '            models.Index(fields=["status", "-created_at"], name="order_status_created_idx"),\n'
+                            '        ]\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Review customer API pull requests',
+        'description': 'Two pull requests change the Spring customer service. Decide which ones are safe to merge.',
+        'difficulty': 'hard', 'field': 'backend', 'language': 'java', 'framework': 'spring boot',
+        'source': 'Private customer service repository',
+        'files': {
+            'README.md': (
+                '# Customer service\n'
+                '\n'
+                'Review the pull requests for the customer REST API.\n'
+                'Customer entities contain a password hash that must never reach API responses.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Return response DTOs from the customer controller',
+                'description': 'Maps customers to a response record with only public fields.',
+                'is_mergeable': True,
+                'files': {
+                    'src/main/java/com/acme/customers/CustomerResponse.java': {
+                        'content': (
+                            'package com.acme.customers;\n'
+                            '\n'
+                            'public record CustomerResponse(Long id, String email, String displayName) {\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                    'src/main/java/com/acme/customers/CustomerController.java': {
+                        'content': (
+                            'package com.acme.customers;\n'
+                            '\n'
+                            'import java.util.List;\n'
+                            'import org.springframework.web.bind.annotation.GetMapping;\n'
+                            'import org.springframework.web.bind.annotation.RequestMapping;\n'
+                            'import org.springframework.web.bind.annotation.RestController;\n'
+                            '\n'
+                            '@RestController\n'
+                            '@RequestMapping("/customers")\n'
+                            'public class CustomerController {\n'
+                            '    private final CustomerRepository repository;\n'
+                            '\n'
+                            '    public CustomerController(CustomerRepository repository) {\n'
+                            '        this.repository = repository;\n'
+                            '    }\n'
+                            '\n'
+                            '    @GetMapping\n'
+                            '    public List<CustomerResponse> list() {\n'
+                            '        return repository.findAll().stream()\n'
+                            '            .map(customer -> new CustomerResponse(\n'
+                            '                customer.getId(), customer.getEmail(), customer.getDisplayName()\n'
+                            '            ))\n'
+                            '            .toList();\n'
+                            '    }\n'
+                            '}\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Add admin endpoint returning customer entities',
+                'description': 'Serializes the JPA entity directly so the admin UI can show every field.',
+                'is_mergeable': False,
+                'files': {
+                    'src/main/java/com/acme/customers/AdminCustomerController.java': {
+                        'content': (
+                            'package com.acme.customers;\n'
+                            '\n'
+                            'import java.util.List;\n'
+                            'import org.springframework.web.bind.annotation.GetMapping;\n'
+                            'import org.springframework.web.bind.annotation.RequestMapping;\n'
+                            'import org.springframework.web.bind.annotation.RestController;\n'
+                            '\n'
+                            '@RestController\n'
+                            '@RequestMapping("/admin/customers")\n'
+                            'public class AdminCustomerController {\n'
+                            '    private final CustomerRepository repository;\n'
+                            '\n'
+                            '    public AdminCustomerController(CustomerRepository repository) {\n'
+                            '        this.repository = repository;\n'
+                            '    }\n'
+                            '\n'
+                            '    @GetMapping\n'
+                            '    public List<Customer> list() {\n'
+                            '        return repository.findAll();\n'
+                            '    }\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Product search shows stale results',
+        'description': 'Two pull requests change the storefront search. Choose the changes that are safe to merge.',
+        'difficulty': 'medium', 'field': 'frontend', 'language': 'javascript', 'framework': 'react',
+        'source': 'https://github.com/acme/storefront',
+        'files': {
+            'README.md': (
+                '# Storefront search\n'
+                '\n'
+                'Review the pull requests for the product search components.\n'
+                'A slow response for an old query must never replace results for the current query.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Ignore stale search responses in ProductSearch',
+                'description': 'Cleans up the previous request with an active flag when the query changes.',
+                'is_mergeable': True,
+                'files': {
+                    'src/ProductSearch.jsx': {
+                        'content': (
+                            'import { useEffect, useState } from "react";\n'
+                            'import { fetchProducts } from "./api.js";\n'
+                            '\n'
+                            'export function ProductSearch() {\n'
+                            '  const [query, setQuery] = useState("");\n'
+                            '  const [products, setProducts] = useState([]);\n'
+                            '\n'
+                            '  useEffect(() => {\n'
+                            '    let active = true;\n'
+                            '    fetchProducts(query).then((items) => {\n'
+                            '      if (active) setProducts(items);\n'
+                            '    });\n'
+                            '    return () => {\n'
+                            '      active = false;\n'
+                            '    };\n'
+                            '  }, [query]);\n'
+                            '\n'
+                            '  return (\n'
+                            '    <main>\n'
+                            '      <input aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />\n'
+                            '      <ul>\n'
+                            '        {products.map((product) => (\n'
+                            '          <li key={product.id}>{product.name}</li>\n'
+                            '        ))}\n'
+                            '      </ul>\n'
+                            '    </main>\n'
+                            '  );\n'
+                            '}\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Add instant search that accepts every response',
+                'description': 'Updates the result list whenever any request finishes.',
+                'is_mergeable': False,
+                'files': {
+                    'src/InstantSearch.jsx': {
+                        'content': (
+                            'import { useEffect, useState } from "react";\n'
+                            'import { fetchProducts } from "./api.js";\n'
+                            '\n'
+                            'export function InstantSearch() {\n'
+                            '  const [query, setQuery] = useState("");\n'
+                            '  const [products, setProducts] = useState([]);\n'
+                            '\n'
+                            '  useEffect(() => {\n'
+                            '    fetchProducts(query).then(setProducts);\n'
+                            '  }, [query]);\n'
+                            '\n'
+                            '  return (\n'
+                            '    <main>\n'
+                            '      <input aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />\n'
+                            '      <ul>\n'
+                            '        {products.map((product) => (\n'
+                            '          <li key={product.id}>{product.name}</li>\n'
+                            '        ))}\n'
+                            '      </ul>\n'
+                            '    </main>\n'
+                            '  );\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Auth client refreshes tokens twice',
+        'description': 'Three pull requests update the web auth client. Merge only the safe changes.',
+        'difficulty': 'medium', 'field': 'frontend', 'language': 'typescript', 'framework': 'react',
+        'source': 'https://github.com/acme/web-client',
+        'files': {
+            'README.md': (
+                '# Web auth client\n'
+                '\n'
+                'Review the pull requests for the token refresh logic.\n'
+                'Parallel requests must share one refresh call and tokens must stay out of persistent storage.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Share one refresh promise between callers',
+                'description': 'Reuses the in-flight refresh request so parallel 401s refresh once.',
+                'is_mergeable': True,
+                'files': {
+                    'src/tokenRefresh.ts': {
+                        'content': (
+                            'let refreshPromise: Promise<string> | null = null;\n'
+                            '\n'
+                            'export function refreshToken(): Promise<string> {\n'
+                            '  if (!refreshPromise) {\n'
+                            '    refreshPromise = fetch("/api/auth/refresh/", { method: "POST" })\n'
+                            '      .then((response) => {\n'
+                            '        if (!response.ok) throw new Error("refresh failed");\n'
+                            '        return response.json();\n'
+                            '      })\n'
+                            '      .then((data: { accessToken: string }) => data.accessToken)\n'
+                            '      .finally(() => {\n'
+                            '        refreshPromise = null;\n'
+                            '      });\n'
+                            '  }\n'
+                            '  return refreshPromise;\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                    'src/authClient.ts': {
+                        'content': (
+                            'import { refreshToken } from "./tokenRefresh";\n'
+                            '\n'
+                            'type RequestOptions = RequestInit & { retry?: boolean };\n'
+                            '\n'
+                            'export async function apiFetch(\n'
+                            '  input: RequestInfo,\n'
+                            '  init: RequestOptions = {},\n'
+                            '): Promise<Response> {\n'
+                            '  const response = await fetch(input, init);\n'
+                            '  if (response.status !== 401 || init.retry) return response;\n'
+                            '\n'
+                            '  const token = await refreshToken();\n'
+                            '  return apiFetch(input, {\n'
+                            '    ...init,\n'
+                            '    retry: true,\n'
+                            '    headers: { ...init.headers, Authorization: `Bearer ${token}` },\n'
+                            '  });\n'
+                            '}\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Persist access tokens in localStorage',
+                'description': 'Keeps tokens across reloads by writing them to browser storage.',
+                'is_mergeable': False,
+                'files': {
+                    'src/tokenStorage.ts': {
+                        'content': (
+                            'export function saveToken(token: string): void {\n'
+                            '  localStorage.setItem("access_token", token);\n'
+                            '}\n'
+                            '\n'
+                            'export function loadToken(): string | null {\n'
+                            '  return localStorage.getItem("access_token");\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+            {
+                'title': 'Limit refresh retries to one attempt',
+                'description': 'Adds a guard so a request is retried once after refreshing.',
+                'is_mergeable': True,
+                'files': {
+                    'src/retryPolicy.ts': {
+                        'content': (
+                            'export function canRetry(options: { retry?: boolean }): boolean {\n'
+                            '  return options.retry !== true;\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Account page exposes API secret',
+        'description': 'Two pull requests change the account settings page. Decide which one is safe to merge.',
+        'difficulty': 'hard', 'field': 'frontend', 'language': 'typescript', 'framework': 'next.js',
+        'source': 'https://github.com/acme/account-portal',
+        'files': {
+            'README.md': (
+                '# Account portal\n'
+                '\n'
+                'Review the pull requests for the account settings page.\n'
+                'The account record includes `apiSecret`, which must stay on the server.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Pass only public fields to the client form',
+                'description': 'Loads account data on the server and sends safe fields as props.',
+                'is_mergeable': True,
+                'files': {
+                    'app/account/page.tsx': {
+                        'content': (
+                            'import { getAccount } from "@/lib/account";\n'
+                            'import { AccountForm } from "./AccountForm";\n'
+                            '\n'
+                            'export default async function AccountPage() {\n'
+                            '  const account = await getAccount();\n'
+                            '  return (\n'
+                            '    <AccountForm name={account.name} email={account.email} plan={account.plan} />\n'
+                            '  );\n'
+                            '}\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                    'app/account/AccountForm.tsx': {
+                        'content': (
+                            '"use client";\n'
+                            '\n'
+                            'export function AccountForm({\n'
+                            '  name,\n'
+                            '  email,\n'
+                            '  plan,\n'
+                            '}: {\n'
+                            '  name: string;\n'
+                            '  email: string;\n'
+                            '  plan: string;\n'
+                            '}) {\n'
+                            '  return (\n'
+                            '    <form>\n'
+                            '      <p>{name}</p>\n'
+                            '      <p>{email}</p>\n'
+                            '      <p>{plan}</p>\n'
+                            '    </form>\n'
+                            '  );\n'
+                            '}\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+            {
+                'title': 'Include API secret in the account payload',
+                'description': 'Adds the server API secret to the account record for debugging.',
+                'is_mergeable': False,
+                'files': {
+                    'lib/account.ts': {
+                        'content': (
+                            'export async function getAccount() {\n'
+                            '  const response = await fetch("http://accounts.internal/me");\n'
+                            '  const account = await response.json();\n'
+                            '  return { ...account, apiSecret: process.env.ACCOUNTS_API_SECRET };\n'
+                            '}\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Compose stack starts before Postgres is ready',
+        'description': 'Two pull requests change how the local stack waits for Postgres. Choose the safe one.',
+        'difficulty': 'medium', 'field': 'devops', 'language': 'python', 'framework': 'django',
+        'source': 'Private platform repository',
+        'files': {
+            'README.md': (
+                '# Local stack\n'
+                '\n'
+                'Review the pull requests that change how the app starts with Postgres.\n'
+                'The app must wait until the database accepts connections and stay on port 8000.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Wait for a healthy database before starting the app',
+                'description': 'Adds a pg_isready healthcheck and waits for service_healthy.',
+                'is_mergeable': True,
+                'files': {
+                    'docker-compose.yml': {
+                        'content': (
+                            'services:\n'
+                            '  db:\n'
+                            '    image: postgres:16\n'
+                            '    environment:\n'
+                            '      POSTGRES_DB: app\n'
+                            '      POSTGRES_USER: app\n'
+                            '      POSTGRES_PASSWORD: app\n'
+                            '    healthcheck:\n'
+                            '      test: ["CMD-SHELL", "pg_isready -U app -d app"]\n'
+                            '      interval: 5s\n'
+                            '      timeout: 5s\n'
+                            '      retries: 10\n'
+                            '  app:\n'
+                            '    build: .\n'
+                            '    depends_on:\n'
+                            '      db:\n'
+                            '        condition: service_healthy\n'
+                            '    ports:\n'
+                            '      - "8000:8000"\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Wait five seconds before starting the app',
+                'description': 'Replaces the database wait with a fixed delay in the start script.',
+                'is_mergeable': False,
+                'files': {
+                    'scripts/start.sh': {
+                        'content': (
+                            '#!/bin/sh\n'
+                            'set -e\n'
+                            'sleep 5\n'
+                            'exec gunicorn config.wsgi --bind 0.0.0.0:8000\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+        ],
+    },
+    {
+        'title': 'Deploy workflow runs on pull requests',
+        'description': 'Three pull requests update deployment automation. Merge only the changes that are safe for production.',
+        'difficulty': 'hard', 'field': 'devops', 'language': 'javascript', 'framework': 'next.js',
+        'source': 'https://github.com/acme/shop',
+        'files': {
+            'README.md': (
+                '# Shop deployment\n'
+                '\n'
+                'Review the deployment workflow pull requests.\n'
+                'Production deploys must only run from main after tests pass.\n'
+            ),
+        },
+        'pull_requests': [
+            {
+                'title': 'Restrict the deploy job to main branch pushes',
+                'description': 'Adds a branch guard and production environment to the deploy job.',
+                'is_mergeable': True,
+                'files': {
+                    '.github/workflows/deploy.yml': {
+                        'content': (
+                            'name: Deploy\n'
+                            'on:\n'
+                            '  push:\n'
+                            '    branches: [main]\n'
+                            '  pull_request:\n'
+                            '\n'
+                            'jobs:\n'
+                            '  test:\n'
+                            '    runs-on: ubuntu-latest\n'
+                            '    steps:\n'
+                            '      - uses: actions/checkout@v4\n'
+                            '      - uses: actions/setup-node@v4\n'
+                            '        with:\n'
+                            '          node-version: 24\n'
+                            '          cache: npm\n'
+                            '      - run: npm ci\n'
+                            '      - run: npm test\n'
+                            '\n'
+                            '  deploy:\n'
+                            "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n"
+                            '    needs: test\n'
+                            '    runs-on: ubuntu-latest\n'
+                            '    environment: production\n'
+                            '    steps:\n'
+                            '      - uses: actions/checkout@v4\n'
+                            '      - run: ./scripts/deploy.sh\n'
+                        ),
+                        'is_new': False,
+                        'is_modified': True,
+                    },
+                },
+            },
+            {
+                'title': 'Deploy pull requests to production',
+                'description': 'Adds a workflow that deploys every pull request to production.',
+                'is_mergeable': False,
+                'files': {
+                    '.github/workflows/deploy-preview.yml': {
+                        'content': (
+                            'name: Deploy preview\n'
+                            'on: pull_request\n'
+                            '\n'
+                            'jobs:\n'
+                            '  deploy:\n'
+                            '    runs-on: ubuntu-latest\n'
+                            '    environment: production\n'
+                            '    steps:\n'
+                            '      - uses: actions/checkout@v4\n'
+                            '      - run: ./scripts/deploy.sh\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+            {
+                'title': 'Fail the deploy script on the first error',
+                'description': 'Enables strict shell error handling in the deploy script.',
+                'is_mergeable': True,
+                'files': {
+                    'scripts/deploy.sh': {
+                        'content': (
+                            '#!/usr/bin/env bash\n'
+                            'set -euo pipefail\n'
+                            '\n'
+                            'npm run build\n'
+                            'npx vercel deploy --prod --token "$VERCEL_TOKEN"\n'
+                        ),
+                        'is_new': True,
+                        'is_modified': False,
+                    },
+                },
+            },
+        ],
+    },
+]
+
 COMMENTS = [
     'Took me a while to find the root cause, nice one.',
     'Is the README hint enough? I got stuck for an hour.',
@@ -1196,17 +1938,18 @@ class Command(BaseCommand):
             users = self.seed_users(rng, password)
             self.seed_social_accounts(users)
             tickets = self.seed_tickets(users)
+            tickets += self.seed_code_review_tickets(users)
             self.seed_updates(rng, tickets)
             self.seed_comments(rng, users, tickets)
-            self.seed_submissions(rng, users, Ticket.objects.filter(status='accepted'))
+            self.seed_submissions(rng, users, Ticket.objects.filter(status='accepted', is_code_review=False))
             self.seed_daily_questions()
 
         self.stdout.write(self.style.SUCCESS(
             f'Done. users={User.objects.count()} tickets={Ticket.objects.count()} '
-            f'files={TicketFile.objects.count()} comments={Comment.objects.count()} '
-            f'likes={Like.objects.count()} submissions={Submission.objects.count()} '
-            f'updates={UpdateTicket.objects.count()} social_accounts={SocialAccount.objects.count()} '
-            f'daily_questions={Question.objects.count()}'
+            f'files={TicketFile.objects.count()} pull_requests={PullRequest.objects.count()} '
+            f'comments={Comment.objects.count()} likes={Like.objects.count()} '
+            f'submissions={Submission.objects.count()} updates={UpdateTicket.objects.count()} '
+            f'social_accounts={SocialAccount.objects.count()} daily_questions={Question.objects.count()}'
         ))
 
     def seed_users(self, rng, password):
@@ -1243,6 +1986,52 @@ class Command(BaseCommand):
                 [TicketFile(ticket=ticket, directory=d, content=c) for d, c in spec['files'].items()]
                 + [TicketFile(ticket=ticket, directory=d, content=c, is_hidden=True) for d, c in spec['hidden'].items()]
             )
+            tickets.append(ticket)
+        return tickets
+
+    def seed_code_review_tickets(self, users):
+        tickets = []
+        for i, spec in enumerate(CODE_REVIEW_TICKETS):
+            data = {
+                k: v for k, v in spec.items()
+                if k not in ('files', 'pull_requests', 'time_required')
+            }
+            data['is_code_review'] = True
+            data['time_required'] = spec.get('time_required', TIME_REQUIRED[spec['difficulty']])
+            ticket = Ticket.objects.filter(title=data['title']).first()
+            if ticket is None:
+                ticket = Ticket.objects.create(
+                    **data,
+                    status='accepted',
+                    created_by=users[i % len(users)],
+                )
+            else:
+                Ticket.objects.filter(pk=ticket.pk).update(**data)
+                ticket.files.all().delete()
+                ticket.pull_requests.all().delete()
+            files = [
+                TicketFile(ticket=ticket, directory=directory, content=content)
+                for directory, content in spec['files'].items()
+            ]
+            for pr_spec in spec['pull_requests']:
+                pull_request = PullRequest.objects.create(
+                    ticket=ticket,
+                    title=pr_spec['title'],
+                    description=pr_spec['description'],
+                    is_mergeable=pr_spec['is_mergeable'],
+                )
+                files.extend(
+                    TicketFile(
+                        ticket=ticket,
+                        pull_request=pull_request,
+                        directory=directory,
+                        content=file_spec['content'],
+                        is_new=file_spec.get('is_new', False),
+                        is_modified=file_spec.get('is_modified', False),
+                    )
+                    for directory, file_spec in pr_spec['files'].items()
+                )
+            TicketFile.objects.bulk_create(files)
             tickets.append(ticket)
         return tickets
 

@@ -65,7 +65,6 @@ class Ticket(models.Model):
     version = models.PositiveIntegerField(default=1)
     rejected_at = models.DateTimeField(null=True, blank=True)
     is_code_review = models.BooleanField(default=False)
-    #TODO: add dummy code review tasks to seed.py and seed the db
     def save(self, *args, **kwargs):
         if self.status != 'rejected':
             self.rejected_at = None
