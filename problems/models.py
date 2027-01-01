@@ -89,6 +89,9 @@ class PullRequest(models.Model):
     description = models.TextField()#NOTE: description for prs is the comment given by the author of the pr meaning sometimes these can be empty too (from real life experience...)
     is_mergeable = models.BooleanField(default=False)
 
+    def __str__(self):
+        return f'{self.ticket.title}-{self.title}'
+
 class TicketFile(models.Model):
     id = models.UUIDField(
         primary_key=True,
@@ -131,10 +134,10 @@ class UpdateTicket(models.Model):
         editable=False
     )
     STATUS_CHOICES = [
-            ('pending', 'pending'),
-            ('accepted', 'accepted'),
-            ('rejected', 'rejected')
-        ]
+        ('pending', 'pending'),
+        ('accepted', 'accepted'),
+        ('rejected', 'rejected')
+    ]
 
     title = models.CharField(max_length=255)
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE)
