@@ -1,4 +1,4 @@
-# Claude Code Working Rules
+# Agents Working Rules
 
 These rules apply to every task in this repository, including small fixes, refactors, tests, and documentation work. Follow them throughout the session unless the user explicitly changes them.
 
