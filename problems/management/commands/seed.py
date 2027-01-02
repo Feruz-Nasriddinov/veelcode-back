@@ -1953,43 +1953,81 @@ class Command(BaseCommand):
         ))
 
     def seed_users(self, rng, password):
+        existing = {user.username: user for user in User.objects.filter(username__in=USERNAMES)}
         users = []
+        locations = []
         for name in USERNAMES:
-            user = User.objects.filter(username=name).first()
+            user = existing.get(name)
             if user is None:
                 user = User.objects.create_user(username=name, email=f'{name}@example.com', password=password)
-                UserLocation.objects.create(user=user, timezone=rng.choice(TIMEZONES))
+                locations.append(UserLocation(user=user, timezone=rng.choice(TIMEZONES)))
             users.append(user)
+        UserLocation.objects.bulk_create(locations)
         return users
 
     def seed_social_accounts(self, users):
+        desired = []
         for i, user in enumerate(users[::2]):
-            SocialAccount.objects.get_or_create(
-                provider=SocialAccount.GOOGLE if i % 2 == 0 else SocialAccount.GITHUB,
-                provider_user_id=f'seed-{user.username}',
-                defaults={'user': user},
-            )
+            desired.append((
+                SocialAccount.GOOGLE if i % 2 == 0 else SocialAccount.GITHUB,
+                f'seed-{user.username}',
+                user,
+            ))
+        existing = set(
+            SocialAccount.objects.filter(provider_user_id__in=[pid for _, pid, _ in desired])
+            .values_list('provider', 'provider_user_id')
+        )
+        SocialAccount.objects.bulk_create([
+            SocialAccount(provider=provider, provider_user_id=pid, user=user)
+            for provider, pid, user in desired
+            if (provider, pid) not in existing
+        ])
 
     def seed_tickets(self, users):
+        titles = [spec['title'] for spec in TICKETS]
+        existing = {
+            ticket.title: ticket
+            for ticket in Ticket.objects.filter(title__in=titles)
+        }
+        new_tickets = []
+        updated_tickets = []
         tickets = []
         for i, spec in enumerate(TICKETS):
             data = {k: v for k, v in spec.items() if k not in ('files', 'hidden', 'time_required')}
             data['time_required'] = spec.get('time_required', TIME_REQUIRED[spec['difficulty']])
-            ticket = Ticket.objects.filter(title=data['title']).first()
+            ticket = existing.get(data['title'])
             if ticket is None:
                 status = 'pending' if i == len(TICKETS) - 1 else 'accepted'
-                ticket = Ticket.objects.create(**data, status=status, created_by=users[i % len(users)])
+                ticket = Ticket(**data, status=status, created_by=users[i % len(users)])
+                new_tickets.append(ticket)
             else:
-                Ticket.objects.filter(pk=ticket.pk).update(**data)
-                ticket.files.all().delete()
-            TicketFile.objects.bulk_create(
+                for field, value in data.items():
+                    setattr(ticket, field, value)
+                updated_tickets.append(ticket)
+            tickets.append(ticket)
+        Ticket.objects.bulk_create(new_tickets)
+        if updated_tickets:
+            Ticket.objects.bulk_update(updated_tickets, [
+                'title', 'description', 'difficulty', 'field', 'language', 'framework', 'time_required',
+            ])
+        TicketFile.objects.filter(ticket_id__in=[ticket.pk for ticket in updated_tickets]).delete()
+        files = []
+        for spec, ticket in zip(TICKETS, tickets):
+            files.extend(
                 [TicketFile(ticket=ticket, directory=d, content=c) for d, c in spec['files'].items()]
                 + [TicketFile(ticket=ticket, directory=d, content=c, is_hidden=True) for d, c in spec['hidden'].items()]
             )
-            tickets.append(ticket)
+        TicketFile.objects.bulk_create(files)
         return tickets
 
     def seed_code_review_tickets(self, users):
+        titles = [spec['title'] for spec in CODE_REVIEW_TICKETS]
+        existing = {
+            ticket.title: ticket
+            for ticket in Ticket.objects.filter(title__in=titles)
+        }
+        new_tickets = []
+        updated_tickets = []
         tickets = []
         for i, spec in enumerate(CODE_REVIEW_TICKETS):
             data = {
@@ -1998,76 +2036,111 @@ class Command(BaseCommand):
             }
             data['is_code_review'] = True
             data['time_required'] = spec.get('time_required', TIME_REQUIRED[spec['difficulty']])
-            ticket = Ticket.objects.filter(title=data['title']).first()
+            ticket = existing.get(data['title'])
             if ticket is None:
-                ticket = Ticket.objects.create(
-                    **data,
-                    status='accepted',
-                    created_by=users[i % len(users)],
-                )
+                ticket = Ticket(**data, status='accepted', created_by=users[i % len(users)])
+                new_tickets.append(ticket)
             else:
-                Ticket.objects.filter(pk=ticket.pk).update(**data)
-                ticket.files.all().delete()
-                ticket.pull_requests.all().delete()
-            files = [
+                for field, value in data.items():
+                    setattr(ticket, field, value)
+                updated_tickets.append(ticket)
+            tickets.append(ticket)
+        Ticket.objects.bulk_create(new_tickets)
+        if updated_tickets:
+            Ticket.objects.bulk_update(updated_tickets, [
+                'title', 'description', 'difficulty', 'field', 'language', 'framework',
+                'source', 'time_required', 'is_code_review',
+            ])
+        existing_ids = [ticket.pk for ticket in updated_tickets]
+        TicketFile.objects.filter(ticket_id__in=existing_ids).delete()
+        PullRequest.objects.filter(ticket_id__in=existing_ids).delete()
+        files = []
+        pull_requests = []
+        pr_files = []
+        for spec, ticket in zip(CODE_REVIEW_TICKETS, tickets):
+            files.extend(
                 TicketFile(ticket=ticket, directory=directory, content=content)
                 for directory, content in spec['files'].items()
-            ]
+            )
             for pr_spec in spec['pull_requests']:
-                pull_request = PullRequest.objects.create(
+                pull_request = PullRequest(
                     ticket=ticket,
                     title=pr_spec['title'],
                     description=pr_spec['description'],
                     is_mergeable=pr_spec['is_mergeable'],
                 )
-                files.extend(
-                    TicketFile(
-                        ticket=ticket,
-                        pull_request=pull_request,
-                        directory=directory,
-                        content=file_spec['content'],
-                        is_new=file_spec.get('is_new', False),
-                        is_modified=file_spec.get('is_modified', False),
-                    )
-                    for directory, file_spec in pr_spec['files'].items()
+                pull_requests.append(pull_request)
+                pr_files.append((pr_spec, ticket, pull_request))
+        PullRequest.objects.bulk_create(pull_requests)
+        for pr_spec, ticket, pull_request in pr_files:
+            files.extend(
+                TicketFile(
+                    ticket=ticket,
+                    pull_request=pull_request,
+                    directory=directory,
+                    content=file_spec['content'],
+                    is_new=file_spec.get('is_new', False),
+                    is_modified=file_spec.get('is_modified', False),
                 )
-            TicketFile.objects.bulk_create(files)
-            tickets.append(ticket)
+                for directory, file_spec in pr_spec['files'].items()
+            )
+        TicketFile.objects.bulk_create(files)
         return tickets
 
     def seed_updates(self, rng, tickets):
+        readmes = {
+            ticket_file.ticket_id: ticket_file
+            for ticket_file in TicketFile.objects.filter(ticket__in=tickets, directory='README.md')
+        }
+        updates = []
         for ticket in tickets:
-            readme = ticket.files.get(directory='README.md')
+            readme = readmes[ticket.pk]
             for _ in range(rng.randint(0, 2)):
                 title = rng.choice(UPDATE_TITLES)
-                UpdateTicket.objects.create(
+                updates.append(UpdateTicket(
                     title=title,
                     ticket=ticket,
                     ticket_file=readme,
                     new_content=f'{readme.content}\n{title}.\n',
                     status=rng.choice(['pending', 'accepted', 'rejected']),
-                )
+                ))
+        UpdateTicket.objects.bulk_create(updates)
 
     def seed_comments(self, rng, users, tickets):
+        commented_ticket_ids = set(
+            Comment.objects.filter(ticket__in=tickets, user__in=users).values_list('ticket_id', flat=True)
+        )
+        comments = []
+        likes = []
         for ticket in tickets:
-            if ticket.comments.filter(user__in=users).exists():
+            if ticket.pk in commented_ticket_ids:
                 continue
             for author in rng.sample(users, rng.randint(1, 4)):
-                comment = Comment.objects.create(user=author, ticket=ticket, text=rng.choice(COMMENTS))
+                comment = Comment(
+                    user=author,
+                    ticket=ticket,
+                    text=rng.choice(COMMENTS),
+                )
                 likers = rng.sample([u for u in users if u != author], rng.randint(0, 5))
-                Like.objects.bulk_create([Like(user=u, comment=comment) for u in likers])
                 comment.like_count = len(likers)
-                comment.save(update_fields=['like_count'])
+                comments.append(comment)
+                likes.extend(Like(user=u, comment=comment) for u in likers)
+        Comment.objects.bulk_create(comments)
+        Like.objects.bulk_create(likes)
 
     def seed_submissions(self, rng, users, tickets):
         tickets = list(tickets)
         now = timezone.now()
+        users_with_submissions = set(
+            Submission.objects.filter(user__in=users).values_list('user_id', flat=True).distinct()
+        )
+        entries = []
         for user in users:
-            if user.submissions.exists():
+            if user.pk in users_with_submissions:
                 continue
             for _ in range(rng.randint(5, 30)):
                 status = rng.choices(['done', 'failed', 'pending'], weights=[80, 15, 5])[0]
-                submission = Submission.objects.create(
+                submission = Submission(
                     user=user,
                     ticket=rng.choice(tickets),
                     status=status,
@@ -2075,16 +2148,34 @@ class Command(BaseCommand):
                     error_message='Container timed out' if status == 'failed' else None,
                 )
                 created_at = now - timedelta(days=rng.randint(0, 364), hours=rng.randint(0, 23))
-                Submission.objects.filter(pk=submission.pk).update(created_at=created_at)
+                entries.append((submission, created_at))
+        submissions = [submission for submission, _ in entries]
+        Submission.objects.bulk_create(submissions)
+        if submissions:
+            for submission, created_at in entries:
+                submission.created_at = created_at
+            Submission.objects.bulk_update(submissions, ['created_at'])
 
     def seed_daily_questions(self):
         today = timezone.localdate()
+        start = today - timedelta(days=DAILY_DAYS_BEFORE)
+        end = today + timedelta(days=DAILY_DAYS_AFTER)
+        existing = set(
+            Question.objects.filter(date__range=(start, end)).values_list('date', 'domain')
+        )
+        questions = []
+        choices = []
         for offset in range(-DAILY_DAYS_BEFORE, DAILY_DAYS_AFTER + 1):
             day = today + timedelta(days=offset)
             for domain, pool in DAILY_QUESTIONS.items():
-                text, choices = pool[day.toordinal() % len(pool)]
-                question, created = Question.objects.get_or_create(date=day, domain=domain, defaults={'text': text})
-                if created:
-                    Choice.objects.bulk_create(
-                        [Choice(question=question, text=c, is_correct=ok, description=d) for c, ok, d in choices]
-                    )
+                if (day, domain) in existing:
+                    continue
+                text, options = pool[day.toordinal() % len(pool)]
+                question = Question(date=day, domain=domain, text=text)
+                questions.append(question)
+                choices.extend(
+                    Choice(question=question, text=c, is_correct=ok, description=d)
+                    for c, ok, d in options
+                )
+        Question.objects.bulk_create(questions)
+        Choice.objects.bulk_create(choices)

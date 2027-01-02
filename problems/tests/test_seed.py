@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from io import StringIO
 from pathlib import PurePosixPath
 from unittest.mock import patch
@@ -86,6 +87,15 @@ class SeedCommandTests(TestCase):
         self.seed()
 
         self.assertEqual(self.counts(), first)
+
+    def test_seeded_submissions_keep_randomized_dates(self):
+        before = timezone.now()
+        self.seed()
+
+        submissions = list(Submission.objects.all())
+        self.assertTrue(submissions)
+        self.assertTrue(any(s.created_at < before - timedelta(days=30) for s in submissions))
+        self.assertTrue(all(s.created_at <= timezone.now() for s in submissions))
 
     @override_settings(DEBUG=False)
     def test_refuses_to_run_without_debug(self):
