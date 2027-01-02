@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 
 from uploader.services import accept_update, reject_update
 
-from .models import PullRequest, Ticket, TicketFile, UpdateTicket, Like, Comment
+from .models import Comment, Like, PullRequest, Ticket, TicketFile, UpdateTicket
 
 admin.site.register([Ticket, PullRequest, TicketFile, Like, Comment])
 
