@@ -3,11 +3,9 @@ from django.core.exceptions import ValidationError
 
 from uploader.services import accept_update, reject_update
 
-from .models import PullRequest, Ticket, TicketFile, UpdateTicket
+from .models import PullRequest, Ticket, TicketFile, UpdateTicket, Like, Comment
 
-admin.site.register(Ticket)
-admin.site.register(TicketFile)
-admin.site.register(PullRequest)
+admin.site.register([Ticket, PullRequest, TicketFile, Like, Comment])
 
 
 @admin.register(UpdateTicket)
